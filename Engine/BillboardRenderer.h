@@ -3,6 +3,7 @@
 #include <wrl/client.h>
 #include "Matrix.h"
 #include "InstanceManager.h"
+#include "IDrawable.h"
 struct ID3D11Device;
 struct ID3D11InputLayout;
 struct ID3D11VertexShader;
@@ -22,11 +23,7 @@ struct BillboardVertex
 	float Size;
 };
 
-struct BillboardVertexData
-{
-	Microsoft::WRL::ComPtr<ID3D11Buffer> Buffer;
-	uint32_t NbVertices;
-};
+
 
 
 
@@ -41,10 +38,7 @@ class BillboardRenderer
 public:
 	BillboardRenderer() {};
 	void CreateResources(ID3D11Device* device);
-
-	static void AddBillboard(std::shared_ptr<DefaultMaterial> Material, const BillboardRenderData& renderData);
-
-	void Render(ID3D11DeviceContext* context, const DeviceResources& deviceResources);
+	void Render(ID3D11DeviceContext* context, const DeviceResources& deviceResources, std::shared_ptr<BillboardVertexData> billboard, std::shared_ptr<DefaultMaterial> material, InstanceManager::InstanceData instanceData);
 
 private:
 	struct GeometryConstantBuffer
@@ -60,10 +54,10 @@ private:
 	struct PixelConstantBuffer
 	{
 		Math::Vector3 cameraRight;
-		Math::Vector3 cameraUp;
-		Math::Vector3 cameraForward;
 		float unused1;
+		Math::Vector3 cameraUp;
 		float unused2;
+		Math::Vector3 cameraForward;
 		float unused3;
 	};
 
@@ -84,8 +78,5 @@ private:
 
 		GeometryConstantBuffer m_geometryConstantBuffer;
 	} m_materialGlobals;
-
-
-	static std::unordered_map<std::shared_ptr<DefaultMaterial>, std::vector<BillboardRenderData>> m_renderQueue;
 };
 

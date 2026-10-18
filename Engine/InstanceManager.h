@@ -3,20 +3,59 @@
 #include <unordered_map>
 #include <wrl.h>
 #include "Matrix.h"
+#include <variant>
 
 class Mesh;
 class IMaterial;
 class TerrainComponent;
 
+class BillboardVertexData
+{
+public:
+	Microsoft::WRL::ComPtr<ID3D11Buffer> Buffer;
+	uint32_t NbVertices;
+};
+
+using DrawableGeometry = std::variant<
+	std::shared_ptr<Mesh>,
+	std::shared_ptr<BillboardVertexData>
+>;
+
 struct DrawableInstance
 {
-	std::shared_ptr<Mesh> Mesh;
+	DrawableGeometry Geometry;
 	std::shared_ptr<IMaterial> Material;
 
+	bool IsBillboard() const
+	{
+		return std::holds_alternative<std::shared_ptr<BillboardVertexData>>(Geometry);
+	}
+
+	bool IsMesh() const
+	{
+		return std::holds_alternative<std::shared_ptr<Mesh>>(Geometry);
+	}
+
+	std::shared_ptr<Mesh> GetMesh() const
+	{
+		if (auto mesh = std::get_if<std::shared_ptr<Mesh>>(&Geometry))
+			return *mesh;
+
+		return nullptr;
+	}
+
+	std::shared_ptr<BillboardVertexData> GetBillboard() const
+	{
+		if (auto billboard = std::get_if<std::shared_ptr<BillboardVertexData>>(&Geometry))
+			return *billboard;
+
+		return nullptr;
+	}
 
 	bool operator==(const DrawableInstance& other) const
 	{
-		return Mesh == other.Mesh && Material == other.Material;
+		return Geometry == other.Geometry &&
+			Material == other.Material;
 	}
 };
 
@@ -27,9 +66,18 @@ namespace std
 	{
 		size_t operator()(const DrawableInstance& instance) const
 		{
-			size_t h1 = std::hash<std::shared_ptr<Mesh>>{}(instance.Mesh);
-			size_t h2 = std::hash<std::shared_ptr<IMaterial>>{}(instance.Material);
-			return h1 ^ (h2 << 1);
+			size_t geometryHash = std::visit(
+				[](const auto& ptr)
+			{
+				return std::hash<std::decay_t<decltype(ptr)>>{}(ptr);
+			},
+				instance.Geometry
+			);
+
+			size_t materialHash =
+				std::hash<std::shared_ptr<IMaterial>>{}(instance.Material);
+
+			return geometryHash ^ (materialHash << 1);
 		}
 	};
 }

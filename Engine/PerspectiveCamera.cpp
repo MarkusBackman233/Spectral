@@ -15,9 +15,9 @@ PerspectiveCamera::PerspectiveCamera(float fovDegrees, float nearClip, float far
 void PerspectiveCamera::CreateViewAndPerspective()
 {
     m_viewMatrix = m_matrix.GetInverse();
-    auto proj = DirectX::XMMatrixPerspectiveFovLH(m_fov, m_aspectRatio, m_nearClip, m_farClip);
+    auto proj = DirectX::XMMatrixPerspectiveFovLH(m_fov, m_aspectRatio, m_farClip, m_nearClip);
     m_projectionMatrix = Spectral::DxMathUtils::ToSp(proj);
-    DirectX::BoundingFrustum::CreateFromMatrix(m_frustum, proj);
+    DirectX::BoundingFrustum::CreateFromMatrix(m_frustum, DirectX::XMMatrixPerspectiveFovLH(m_fov, m_aspectRatio, m_nearClip, m_farClip)); // DirectX::BoundingFrustum does not work with reverse z so do normal one
     m_frustum.Transform(m_frustum, Spectral::DxMathUtils::ToDx(m_matrix));
 
 

@@ -77,7 +77,7 @@ void TerrainComponent::Render()
         int lod = static_cast<int>(std::roundf(std::clamp(distanceToCamera / 500.0f, 0.0f, 3.0f)));
 
 
-        if (camera->m_frustum.Contains(boundingBox))
+        //if (camera->m_frustum.Contains(boundingBox))
         {
             for (auto& [model, instance] : chunk.m_clutterInstances)
             {
@@ -89,7 +89,7 @@ void TerrainComponent::Render()
 
                 if (!model->m_billboardVertices.empty())
                 {
-                    BillboardRenderer::AddBillboard(model->GetMaterials()[1], BillboardRenderData{ model->m_billboardBuffer, instance.m_instanceData });
+                    RenderManager::GetInstance()->GetInstanceManager()->AddInstance(DrawableInstance{ model->m_billboardBuffer, model->GetMaterials().back()}, instance.m_instanceData);
                 }
             }
         }
@@ -463,8 +463,6 @@ void TerrainComponent::CreateTerrain()
     settings.blurSigma = m_terrainGenerationBlurSigma;
     settings.useGaussianBlur = true;
     HeightmapProcessor hp(Render::GetDevice(),Render::GetContext().GetContext(), m_heightTexture->GetTexture().Get(), m_terrainSize, settings);
-    settings.useGaussianBlur = false;
-    HeightmapProcessor hp2(Render::GetDevice(),Render::GetContext().GetContext(), m_worldTexture->GetTexture().Get(), m_terrainSize, settings);
 
 
     m_chunks.resize(width * width);
@@ -482,7 +480,7 @@ void TerrainComponent::CreateTerrain()
         m_chunks[i].Feed(
             static_cast<uint16_t>(x),
             static_cast<uint16_t>(z),
-            hp, hp2, m_maxHight);
+            hp, m_maxHight);
     });
 
     {
@@ -574,7 +572,7 @@ uint32_t PackNormal(const Math::Vector3& n)
 }
 
 
-void Chunk::Feed(uint16_t x, uint16_t z, const HeightmapProcessor& heightField, const HeightmapProcessor& heightField2, float maxTerrainHeight)
+void Chunk::Feed(uint16_t x, uint16_t z, const HeightmapProcessor& heightField, float maxTerrainHeight)
 {
 
 
@@ -590,17 +588,17 @@ void Chunk::Feed(uint16_t x, uint16_t z, const HeightmapProcessor& heightField, 
             size_t originX = x * Steps + dx;
             size_t originZ = z * Steps + dz;
 
-            auto GetCombinedHeight = [&](int x, int z)
+            auto GetHeight = [&](int x, int z)
             {
-                return heightField.GetHeight(x, z) * maxTerrainHeight + heightField2.GetHeight(x, z) * 10.0f;
+                return heightField.GetHeight(x, z) * maxTerrainHeight;
             };
 
-            m_heights[dz * steps + dx] = GetCombinedHeight(originX, originZ);
+            m_heights[dz * steps + dx] = GetHeight(originX, originZ);
 
-            float hL = GetCombinedHeight(originX > 0 ? originX - 1 : originX, originZ);
-            float hR = GetCombinedHeight(originX + 1, originZ);
-            float hD = GetCombinedHeight(originX, originZ > 0 ? originZ - 1 : originZ);
-            float hU = GetCombinedHeight(originX, originZ + 1);
+            float hL = GetHeight(originX > 0 ? originX - 1 : originX, originZ);
+            float hR = GetHeight(originX + 1, originZ);
+            float hD = GetHeight(originX, originZ > 0 ? originZ - 1 : originZ);
+            float hU = GetHeight(originX, originZ + 1);
 
             float scale = 1.0f;
 
@@ -685,8 +683,9 @@ float HeightmapProcessor::GetHeight(size_t x, size_t z) const
     float fy = v * (m_height - 1);
 
     // Integer coords
-    size_t x0 = static_cast<size_t>(fx);
-    size_t y0 = static_cast<size_t>(fy);
+
+    size_t x0 = std::min(static_cast<size_t>(fx), static_cast<size_t>(m_width) - 1);
+    size_t y0 = std::min(static_cast<size_t>(fy), static_cast<size_t>(m_height) - 1);
 
     size_t x1 = std::min(x0 + 1, static_cast<size_t>(m_width) - 1);
     size_t y1 = std::min(y0 + 1, static_cast<size_t>(m_height) - 1);

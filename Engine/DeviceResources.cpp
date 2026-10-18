@@ -222,16 +222,21 @@ void DeviceResources::ConfigureViewport(const Math::Vector2& windowSize)
         D3D11_BIND_DEPTH_STENCIL |
         D3D11_BIND_SHADER_RESOURCE;
 
+
     D3D11_DEPTH_STENCIL_VIEW_DESC dsvDesc{};
     dsvDesc.Format = DXGI_FORMAT_D32_FLOAT;
     dsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
     dsvDesc.Texture2D.MipSlice = 0;
+
+
+
 
     D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc{};
     srvDesc.Format = DXGI_FORMAT_R32_FLOAT;
     srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
     srvDesc.Texture2D.MostDetailedMip = 0;
     srvDesc.Texture2D.MipLevels = 1;
+
 
     ThrowIfFailed(
         m_pd3dDevice->CreateTexture2D(
@@ -250,6 +255,20 @@ void DeviceResources::ConfigureViewport(const Math::Vector2& windowSize)
             m_pDepthStencil.Get(),
             &srvDesc,
             &m_pDepthSRV));
+
+
+
+    D3D11_DEPTH_STENCIL_DESC dsDesc{};
+    dsDesc.DepthEnable = TRUE;
+    dsDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+    dsDesc.DepthFunc = D3D11_COMPARISON_GREATER_EQUAL; // reverse-Z
+    dsDesc.StencilEnable = FALSE;
+
+
+    ThrowIfFailed(m_pd3dDevice->CreateDepthStencilState(
+        &dsDesc,
+        &m_pDepthState
+    ));
 }
 
 void DeviceResources::ReleaseBackBuffer()

@@ -8,8 +8,6 @@
 #include "SkyboxManager.h"
 #include "DefaultMaterial.h"
 #include "Texture.h"
-std::unordered_map<std::shared_ptr<DefaultMaterial>, std::vector<BillboardRenderData>> BillboardRenderer::m_renderQueue;
-
 void BillboardRenderer::CreateResources(ID3D11Device* device)
 {
     D3D11_INPUT_ELEMENT_DESC vertexLayout[] = {
@@ -33,13 +31,7 @@ void BillboardRenderer::CreateResources(ID3D11Device* device)
     Render::CreateConstantBuffer(device, sizeof(GeometryConstantBuffer), m_materialGlobals.m_pGeometryConstantBufferData);
 }
 
-void BillboardRenderer::AddBillboard(std::shared_ptr<DefaultMaterial> material, const BillboardRenderData& renderData)
-{
-    m_renderQueue[material].push_back(renderData);
-}
-
-
-void BillboardRenderer::Render(ID3D11DeviceContext* context, const DeviceResources& deviceResources)
+void BillboardRenderer::Render(ID3D11DeviceContext* context, const DeviceResources& deviceResources, std::shared_ptr<BillboardVertexData> billboard, std::shared_ptr<DefaultMaterial> material, InstanceManager::InstanceData instanceData)
 {
     Render::SetShaders(m_materialGlobals.m_pPixelShader, m_materialGlobals.m_pVertexShader, m_materialGlobals.m_pInputLayout, context);
     context->GSSetShader(m_materialGlobals.m_pGeometryShader.Get(), nullptr, 0);
@@ -51,11 +43,11 @@ void BillboardRenderer::Render(ID3D11DeviceContext* context, const DeviceResourc
     context->UpdateSubresource(m_materialGlobals.m_pGeometryConstantBufferData.Get(), 0, nullptr, &m_materialGlobals.m_geometryConstantBuffer, 0, 0);
     context->GSSetConstantBuffers(0, 1, m_materialGlobals.m_pGeometryConstantBufferData.GetAddressOf());
 
-    m_materialGlobals.m_pixelConstantBuffer.cameraForward = Render::GetCamera()->GetWorldMatrix().GetFront();
-    m_materialGlobals.m_pixelConstantBuffer.cameraRight = -Render::GetCamera()->GetWorldMatrix().GetLeft();
-    m_materialGlobals.m_pixelConstantBuffer.cameraUp = Render::GetCamera()->GetWorldMatrix().GetUp();
+    m_materialGlobals.m_pixelConstantBuffer.cameraRight = Render::GetCamera()->GetWorldMatrix().GetLeft().GetNormal();
+    m_materialGlobals.m_pixelConstantBuffer.cameraForward = -Render::GetCamera()->GetWorldMatrix().GetFront().GetNormal();
+    m_materialGlobals.m_pixelConstantBuffer.cameraUp = Render::GetCamera()->GetWorldMatrix().GetUp().GetNormal();
 
-    context->UpdateSubresource(m_materialGlobals.m_pPixelConstantBufferData.Get(), 0, nullptr, &m_materialGlobals.m_geometryConstantBuffer, 0, 0);
+    context->UpdateSubresource(m_materialGlobals.m_pPixelConstantBufferData.Get(), 0, nullptr, &m_materialGlobals.m_pixelConstantBuffer, 0, 0);
     context->PSSetConstantBuffers(0, 1,m_materialGlobals.m_pPixelConstantBufferData.GetAddressOf());
 
     UINT stride = sizeof(BillboardVertex);
@@ -65,39 +57,32 @@ void BillboardRenderer::Render(ID3D11DeviceContext* context, const DeviceResourc
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_POINTLIST);
     context->RSSetState(deviceResources.GetNoCullingRasterizer());
 
-    for (auto& [material, renderDatas]: m_renderQueue)
+    auto SetShaderResource = [&](DefaultMaterial::TextureType textureType, float& data, float fallbackValue = 1.0f)
     {
-        auto SetShaderResource = [&](DefaultMaterial::TextureType textureType, float& data, float fallbackValue = 1.0f)
+        if (material->GetTexture(textureType).get() && material->GetTexture(textureType)->GetResourceView().Get())
         {
-            if (material->GetTexture(textureType).get() && material->GetTexture(textureType)->GetResourceView().Get())
-            {
-                context->PSSetShaderResources(textureType, 1, material->GetTexture(textureType)->GetResourceView().GetAddressOf());
-                data = -1.0f;
-            }
-            else
-            {
-                data = fallbackValue;
-            }
-        };
-
-        SetShaderResource(DefaultMaterial::BaseColor, material->m_materialGlobals.m_pixelConstantBuffer.data2.x);
-        SetShaderResource(DefaultMaterial::Normal, material->m_materialGlobals.m_pixelConstantBuffer.data2.y);
-        SetShaderResource(DefaultMaterial::Roughness, material->m_materialGlobals.m_pixelConstantBuffer.data.y, material->GetMaterialSettings().Roughness);
-        SetShaderResource(DefaultMaterial::Metallic, material->m_materialGlobals.m_pixelConstantBuffer.data.z, material->GetMaterialSettings().Metallic);
-        SetShaderResource(DefaultMaterial::AmbientOcclusion, material->m_materialGlobals.m_pixelConstantBuffer.data.x);
-
-        if (!renderDatas.empty())
-        {
-            for (const BillboardRenderData& renderData : renderDatas)
-            {
-                context->IASetVertexBuffers(0, 1, renderData.m_vertexData.Buffer.GetAddressOf(), &stride, &offset);
-                context->IASetVertexBuffers(1, 1, renderData.m_instanceData.Buffer.GetAddressOf(), &instanceStride, &offset);
-                context->DrawInstanced(renderData.m_vertexData.NbVertices,static_cast<UINT>(renderData.m_instanceData.CurrentInstanceCount),0, 0);
-            }
+            context->PSSetShaderResources(textureType, 1, material->GetTexture(textureType)->GetResourceView().GetAddressOf());
+            data = -1.0f;
         }
-    }
-    m_renderQueue.clear();
+        else
+        {
+            data = fallbackValue;
+        }
+    };
+
+    SetShaderResource(DefaultMaterial::BaseColor, material->m_materialGlobals.m_pixelConstantBuffer.data2.x);
+    SetShaderResource(DefaultMaterial::Normal, material->m_materialGlobals.m_pixelConstantBuffer.data2.y);
+    SetShaderResource(DefaultMaterial::Roughness, material->m_materialGlobals.m_pixelConstantBuffer.data.y, material->GetMaterialSettings().Roughness);
+    SetShaderResource(DefaultMaterial::Metallic, material->m_materialGlobals.m_pixelConstantBuffer.data.z, material->GetMaterialSettings().Metallic);
+    SetShaderResource(DefaultMaterial::AmbientOcclusion, material->m_materialGlobals.m_pixelConstantBuffer.data.x);
+
+
+    context->IASetVertexBuffers(0, 1, billboard->Buffer.GetAddressOf(), &stride, &offset);
+    context->IASetVertexBuffers(1, 1, instanceData.Buffer.GetAddressOf(), &instanceStride, &offset);
+    context->DrawInstanced(billboard->NbVertices,static_cast<UINT>(instanceData.CurrentInstanceCount),0, 0);
+
+    
     context->GSSetShader(nullptr, nullptr, 0);
     context->RSSetState(deviceResources.GetBackfaceCullingRasterizer());
-    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_LINELIST);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 }

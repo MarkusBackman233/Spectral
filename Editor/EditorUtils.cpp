@@ -57,28 +57,34 @@ bool EditorUtils::CursorToWorldDirection(Math::Vector3& origin, Math::Vector3& d
 
     auto windowSize = Render::GetViewportSizef();
 
-    if (mousePos.x > 0 && mousePos.x < windowSize.x && mousePos.y > 0 && mousePos.y < windowSize.y)
+    if (mousePos.x < 0 || mousePos.x > windowSize.x ||
+        mousePos.y < 0 || mousePos.y > windowSize.y)
     {
-        float ndcX = (2.0f * abs(mousePos.x)) / windowSize.x - 1.0f;
-        float ndcY = 1.0f - (2.0f * abs(mousePos.y)) / windowSize.y;
-
-        Math::Vector4 screenOrigin(ndcX, ndcY, 0.0f, 1.0);
-        Math::Vector4 farPoint(ndcX, ndcY, 1.0f, 1.0);
-
-        Math::Matrix inverseViewproj = viewProj.GetInverse();
-        Math::Vector4 rayEnd = farPoint.Transform(inverseViewproj);
-        auto ori = screenOrigin.Transform(inverseViewproj);
-
-        origin.x = ori.x;
-        origin.y = ori.y;
-        origin.z = ori.z;
-
-
-
-        direction = (Math::Vector3(rayEnd.x, rayEnd.y, rayEnd.z) - origin).GetNormal();
-        return true;
+        return false;
     }
-    return false;
+
+    // NDC space
+    float ndcX = (2.0f * mousePos.x) / windowSize.x - 1.0f;
+    float ndcY = 1.0f - (2.0f * mousePos.y) / windowSize.y;
+
+    // REVERSE-Z FIX:
+    // near = 1, far = 0
+    Math::Vector4 nearPoint(ndcX, ndcY, 1.0f, 1.0f);
+    Math::Vector4 farPoint(ndcX, ndcY, 0.0f, 1.0f);
+
+    Math::Matrix inverseViewProj = viewProj.GetInverse();
+
+    Math::Vector4 worldNear = nearPoint.Transform(inverseViewProj);
+    Math::Vector4 worldFar = farPoint.Transform(inverseViewProj);
+
+    // perspective divide
+    worldNear /= worldNear.w;
+    worldFar /= worldFar.w;
+
+    origin = Math::Vector3(worldNear.x, worldNear.y, worldNear.z);
+    direction = (Math::Vector3(worldFar.x, worldFar.y, worldFar.z) - origin).GetNormal();
+
+    return true;
 }
 
 bool EditorUtils::IsCursorInViewport()

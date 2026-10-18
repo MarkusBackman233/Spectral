@@ -80,7 +80,6 @@ void RenderManager::Render()
     m_deferredPipeline.RenderGBuffer(context, m_deviceResources, m_instanceManager, m_shadowManager, m_currentViewportSize);
     m_instanceManager.Clear();
     m_grassRenderer.Render(context, m_deviceResources);
-    m_billboardRenderer.Render(context, m_deviceResources);
     m_skyboxManager.RenderSkybox(context, m_deviceResources.GetRenderTarget());
     //m_cloudGenerator.Render(context, m_deviceResources, m_skyboxManager);
     m_pbrRender.Process(context, m_deviceResources, m_deferredPipeline, m_skyboxManager, m_shadowManager);

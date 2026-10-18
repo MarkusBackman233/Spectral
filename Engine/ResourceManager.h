@@ -111,7 +111,21 @@ public:
         ResourceData& resourceData = m_resources[std::type_index(typeid(T))];
 
         std::unique_lock lock(resourceData.Mutex); // Shared lock for writing
-        resourceData.StoredResources.try_emplace(resource->m_filename, resource);
+
+        if (resourceData.StoredResources.find(resource->m_filename) != resourceData.StoredResources.end())
+        {
+            auto& data = resourceData.StoredResources.find(resource->m_filename)->second;
+
+
+            if (auto actualType = std::dynamic_pointer_cast<T>(resource))
+            {
+                *std::dynamic_pointer_cast<T>(data) = *actualType;
+            }
+        }
+        else
+        {
+            resourceData.StoredResources[resource->m_filename] = resource;
+        }
     }
 
 private:

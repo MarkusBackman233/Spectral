@@ -102,7 +102,7 @@ class Chunk
 {
 public:
 	Chunk() {};
-	void Feed(uint16_t x, uint16_t z, const HeightmapProcessor& heightField, const HeightmapProcessor& heightField2, float maxTerrainHeight);
+	void Feed(uint16_t x, uint16_t z, const HeightmapProcessor& heightField, float maxTerrainHeight);
 
 
 	void Build();

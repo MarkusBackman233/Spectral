@@ -32,8 +32,9 @@ bool Model::Load(const std::filesystem::path& file)
 	CalculateBoundingBox();
 	if (!m_billboardVertices.empty())
 	{
-		m_billboardBuffer.Buffer = Render::CreateVertexBuffer(Render::GetDevice(), m_billboardVertices);
-		m_billboardBuffer.NbVertices = static_cast<uint32_t>(m_billboardVertices.size());
+		m_billboardBuffer = std::make_shared<BillboardVertexData>();
+		m_billboardBuffer->Buffer = Render::CreateVertexBuffer(Render::GetDevice(), m_billboardVertices);
+		m_billboardBuffer->NbVertices = static_cast<uint32_t>(m_billboardVertices.size());
 	}
 	return true;
 }

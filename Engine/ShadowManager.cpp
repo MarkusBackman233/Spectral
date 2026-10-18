@@ -6,6 +6,7 @@
 #include "SceneManager.h"
 #include "MathFunctions.h"
 #include "Light.h"
+#include "RenderManager.h"
 ShadowManager::ShadowManager()
     : m_ShadowMapSize(4096) 
 {}
@@ -58,9 +59,10 @@ void ShadowManager::CreateResources(ID3D11Device* device)
     samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_MIRROR;
     samplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_MIRROR;
     samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_MIRROR;
-    samplerDesc.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+    samplerDesc.ComparisonFunc = D3D11_COMPARISON_GREATER_EQUAL;
     samplerDesc.MinLOD = 0;
     samplerDesc.MaxLOD = D3D11_FLOAT32_MAX;
+
     ThrowIfFailed(device->CreateSamplerState(&samplerDesc, m_comparisonSamplerState.GetAddressOf()));
 
     m_viewPort.Width = static_cast<float>(m_ShadowMapSize);
@@ -72,6 +74,27 @@ void ShadowManager::CreateResources(ID3D11Device* device)
 
     const auto& lightingSettings = SceneManager::GetInstance()->GetCurrentScene().GetLightingSettings();
     m_camera = std::make_unique<OrthographicCamera>(Math::Vector2(lightingSettings.ShadowCameraSize, lightingSettings.ShadowCameraSize), lightingSettings.NearDepth, lightingSettings.FarDepth);
+
+
+
+
+    D3D11_RASTERIZER_DESC shadowRS = {};
+    shadowRS.FillMode = D3D11_FILL_SOLID;
+    shadowRS.CullMode = D3D11_CULL_BACK; // use FRONT if you have light-leak issues
+    shadowRS.FrontCounterClockwise = FALSE;
+
+    shadowRS.DepthBias = -1000;              // NEGATED for reverse-Z
+    shadowRS.SlopeScaledDepthBias = -2.0f;   // NEGATED for reverse-Z
+    shadowRS.DepthBiasClamp = -1.0f;         // NEGATED for reverse-Z
+
+    shadowRS.DepthClipEnable = TRUE;
+    shadowRS.ScissorEnable = FALSE;
+    shadowRS.MultisampleEnable = FALSE;
+    shadowRS.AntialiasedLineEnable = FALSE;
+
+    ThrowIfFailed(device->CreateRasterizerState(&shadowRS, m_shadowRasterizer.GetAddressOf()));
+
+
 }
 
 void ShadowManager::DrawShadowDepth(ID3D11DeviceContext* context, const InstanceManager& instanceManager)
@@ -89,9 +112,9 @@ void ShadowManager::DrawShadowDepth(ID3D11DeviceContext* context, const Instance
     ID3D11ShaderResourceView*  pSRV = nullptr;
     context->PSSetShaderResources(4, 1, &pSRV);
     ID3D11DepthStencilView* depthStencil = m_shadowDepthView.Get();
-
+    context->RSSetState(m_shadowRasterizer.Get());
     context->OMSetRenderTargets(0, nullptr, depthStencil);
-    context->ClearDepthStencilView(depthStencil, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+    context->ClearDepthStencilView(depthStencil, D3D11_CLEAR_DEPTH, 0.0f, 0);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     Render::SetShaders(m_pPixelShader, m_pVertexShader, m_pInputLayout, context);
     context->PSSetShader(nullptr, nullptr, 0);
@@ -104,10 +127,14 @@ void ShadowManager::DrawShadowDepth(ID3D11DeviceContext* context, const Instance
     const auto& instances = instanceManager.GetInstances();
     for (const auto& [instance, matrixes] : instances)
     {
-        context->IASetVertexBuffers(0, 1, instance.Mesh->m_pVertexBuffer.GetAddressOf(), &stride, &offset);
-        context->IASetIndexBuffer(instance.Mesh->m_pIndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
-        context->IASetVertexBuffers(1, 1, matrixes.Buffer.GetAddressOf(), &strideInstance, &offset);
-        context->DrawIndexedInstanced(static_cast<UINT>(instance.Mesh->indices32.size()), matrixes.CurrentInstanceCount, 0, 0, 0);
+        if (instance.IsMesh())
+        {
+            
+            context->IASetVertexBuffers(0, 1, instance.GetMesh()->m_pVertexBuffer.GetAddressOf(), &stride, &offset);
+            context->IASetIndexBuffer(instance.GetMesh()->m_pIndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
+            context->IASetVertexBuffers(1, 1, matrixes.Buffer.GetAddressOf(), &strideInstance, &offset);
+            context->DrawIndexedInstanced(static_cast<UINT>(instance.GetMesh()->indices32.size()), matrixes.CurrentInstanceCount, 0, 0, 0);
+        }
     }
 }
 

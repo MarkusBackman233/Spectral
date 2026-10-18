@@ -243,6 +243,5 @@ void TerrainMaterial::Render(ID3D11DeviceContext* context, const DeviceResources
             context->IASetVertexBuffers(0, 1, buffers, strides, offsets);
             context->DrawIndexed(m_materialGlobals.m_lods[lod].m_nbIndices, 0 ,0);
         }
-
     }
 }

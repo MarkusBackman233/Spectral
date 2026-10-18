@@ -267,6 +267,11 @@ float4 main(VVSOutput input) : SV_TARGET
     
     
     
+
+    
+    
+    
+    
     
     float3 worldPosition = ReconstructWorldPosition(input.texcoord, depth);
     float ssao = CalculateSSAO(normal, worldPosition, depth, input.texcoord);
@@ -337,13 +342,38 @@ float4 main(VVSOutput input) : SV_TARGET
     
 
     
-    
     float fogHeightMultiplier = clamp(smoothstep(0.0, 1.0, (50.0f - worldPosition.y) * 0.02), 0.0f, 1.0f);
     float fogFactor = (1.0 - exp(-pow(fogColor.a * ComputeViewDepth(depth), 2.0)));
     float3 fog = iradianceMap.SampleLevel(samplerState, -viewDir, 0).rgb * fogFactor/* * fogHeightMultiplier*/ * fogColor.xyz;
     
     
-
+    if (foliage)
+    {
+        
+        float3 l = float3(0, 0, 0);
+        
+        for (uint i = 0; i < numLights; i++)
+        {
+            if (lights[i].lightType == PointLight)
+            {
+            }
+            else if (lights[i].lightType == DirectionalLight)
+            {
+                float3 lightDirection = normalize(-lights[i].direction.xyz);
+                float intensity = lights[i].lightAttenuation;
+                
+                float nDotL = pow(dot(normal, lightDirection) * 0.5 + 0.5, 2.0);
+                
+                l = nDotL * intensity * lights[i].color.xyz * 0.025;
+            }
+        }
+        
+        
+        float3 finalColor = (albedoByDiffuse + albedo.rgb * l * ao) + fog;
+        const float luminance = dot(finalColor, float3(0.2126, 0.7152, 0.0722));
+        return float4(finalColor, luminance);
+    }
+    
     
     float3 color = albedoByDiffuse + specular + brdfRec;
     float3 finalColor = color /** shadow */ * ssao + fog;

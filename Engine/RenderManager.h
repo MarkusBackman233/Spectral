@@ -40,6 +40,7 @@ public:
 
 	Math::Vector2	    GetViewportSize() const     { return m_currentViewportSize; }
 	Math::Vector2	    GetViewportPos() const     { return m_currentViewportPos; }
+	BillboardRenderer m_billboardRenderer;
 
 private:
 	WindowsManager m_windowsManager;
@@ -54,7 +55,6 @@ private:
 	GuiManager m_guiManager;
 	CloudGenerator m_cloudGenerator;
 	GrassRenderer m_grassRenderer;
-	BillboardRenderer m_billboardRenderer;
     FXAA m_FXAA;
 	std::unique_ptr<PerspectiveCamera> m_camera;
 

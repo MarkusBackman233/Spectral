@@ -39,7 +39,7 @@ void GuizmoRenderer::CreateResources(ID3D11Device* device)
 void GuizmoRenderer::Render(ID3D11DeviceContext* context, const DeviceResources& deviceResources)
 {
     ProfileFunction
-    context->ClearDepthStencilView(deviceResources.GetDepthStencil(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+    context->ClearDepthStencilView(deviceResources.GetDepthStencil(), D3D11_CLEAR_DEPTH, 0.0f, 0);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->RSSetState(deviceResources.GetNoCullingRasterizer());
     for (const auto& [texture, guizmos] : m_guizmosToDraw)

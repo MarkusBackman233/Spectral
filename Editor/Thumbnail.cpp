@@ -97,13 +97,6 @@ void Thumbnail::Render(Model* mesh, DefaultMaterial* material)
 {
     auto device = Render::GetDevice();
     
-    Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depthState;
-    D3D11_DEPTH_STENCIL_DESC dsDesc = {};
-    dsDesc.DepthEnable = TRUE;
-    dsDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
-    dsDesc.DepthFunc = D3D11_COMPARISON_LESS;
-    
-    device->CreateDepthStencilState(&dsDesc, depthState.GetAddressOf());
     
     Microsoft::WRL::ComPtr<ID3D11Texture2D>        depthTexture;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> DSV;
@@ -114,18 +107,17 @@ void Thumbnail::Render(Model* mesh, DefaultMaterial* material)
     depthDesc.Height = 512;
     depthDesc.MipLevels = 1;
     depthDesc.ArraySize = 1;
-    depthDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    depthDesc.Format = DXGI_FORMAT_R32_TYPELESS;
     depthDesc.SampleDesc.Count = 1;
-    depthDesc.SampleDesc.Quality = 0;
     depthDesc.Usage = D3D11_USAGE_DEFAULT;
     depthDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-    
+
     device->CreateTexture2D(&depthDesc, nullptr, depthTexture.GetAddressOf());
-    
+
     D3D11_DEPTH_STENCIL_VIEW_DESC dsvDesc = {};
-    dsvDesc.Format = depthDesc.Format;
+    dsvDesc.Format = DXGI_FORMAT_D32_FLOAT;
     dsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
-    dsvDesc.Flags = 0;
+
     device->CreateDepthStencilView(depthTexture.Get(), &dsvDesc, DSV.GetAddressOf());
     
     
@@ -147,11 +139,13 @@ void Thumbnail::Render(Model* mesh, DefaultMaterial* material)
     context->OMSetBlendState(deviceResources->GetDefaultBlendState(), blendFactor, 0xffffffff);
     
     ID3D11RenderTargetView* renderTargets[1]{ m_RTV.Get() };
-    context->OMSetRenderTargets(1, renderTargets, DSV.Get());
     const float clearColor[4] = { 0.15f, 0.15f, 0.15f, 0.15f };
     context->ClearRenderTargetView(m_RTV.Get(), clearColor);
-    context->ClearDepthStencilView(DSV.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
-    
+    context->ClearDepthStencilView(DSV.Get(), D3D11_CLEAR_DEPTH, 0.0f, 0);
+    context->OMSetDepthStencilState(deviceResources->GetDepthState(), 0);
+
+    context->OMSetRenderTargets(1, renderTargets, DSV.Get());
+
     Render::SetShaders(m_resources.m_pPixelShader, m_resources.m_pVertexShader, m_resources.m_pInputLayout, context);
     
     Math::Vector3 bbMin = mesh->GetBoundingBoxMin();
@@ -166,7 +160,6 @@ void Thumbnail::Render(Model* mesh, DefaultMaterial* material)
     
     camera.GetWorldMatrix().LookAt({ 5.0f, 5.0f, 5.0f }, { 0.0f, 0.0f, 0.0f });
     camera.CreateViewAndPerspective();
-    context->OMSetDepthStencilState(depthState.Get(), 1);
     m_resources.m_vertexConstantBuffer.viewProjection = camera.GetViewProjectionMatrix();
     m_resources.m_vertexConstantBuffer.cameraPos = Math::Vector4(camera.GetWorldMatrix().GetPosition(), 1.0f);
     Render::UpdateConstantBuffer(Render::SHADER_TYPE_VERTEX, 0, m_resources.m_pVertexConstantBufferData, &m_resources.m_vertexConstantBuffer, context);

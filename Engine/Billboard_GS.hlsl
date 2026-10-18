@@ -12,12 +12,19 @@ struct GSInput
 {
     float3 worldpos : POSITION;
     nointerpolation float size : SIZE;
+    nointerpolation uint instanceID : TEXCOORD0;
+    nointerpolation float3 center : TEXCOORD1;
+
 };
 
 struct GSOutput
 {
     float4 pos : SV_POSITION;
     float2 uv : TEXCOORD0;
+    nointerpolation uint instanceID : TEXCOORD1;
+    float3 normal : NORMAL;
+    float distanceToCenter : TEXCOORD2;
+
 };
 
 [maxvertexcount(4)]
@@ -25,6 +32,8 @@ void main(point GSInput input[1], inout TriangleStream<GSOutput> TriStream)
 {
     GSOutput output;
 
+    
+    
     float3 center = input[0].worldpos;
 
     float width = input[0].size;
@@ -47,8 +56,8 @@ void main(point GSInput input[1], inout TriangleStream<GSOutput> TriStream)
 
     float time = CB_elapsedTime;
 
-    float windStrength = 0.01f;
-    float windSpeed = 7.0f;
+    float windStrength = 0.05f;
+    float windSpeed = 4.0f;
 
     // Per-instance variation
     float phase =
@@ -129,14 +138,21 @@ void main(point GSInput input[1], inout TriangleStream<GSOutput> TriStream)
     // OUTPUT
     // --------------------------------------------------
 
+
+    
     [unroll]
     for (int i = 0; i < 4; ++i)
     {
         output.pos =
             mul(float4(corners[i], 1.0f), ViewProjection);
 
+        float3 toCenter = corners[i] - input[0].center;
+        
+        
+        output.normal = normalize(toCenter);
+        output.distanceToCenter = length(toCenter);
         output.uv = uvs[i];
-
+        output.instanceID = input[0].instanceID;
         TriStream.Append(output);
     }
 

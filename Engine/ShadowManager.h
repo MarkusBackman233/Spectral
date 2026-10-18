@@ -39,5 +39,7 @@ private:
 	Microsoft::WRL::ComPtr<ID3D11PixelShader>        m_pPixelShader;
 	Microsoft::WRL::ComPtr<ID3D11Buffer>             m_pVertexConstantBufferData;
 	Microsoft::WRL::ComPtr<ID3D11SamplerState>		 m_comparisonSamplerState;
+	Microsoft::WRL::ComPtr<ID3D11RasterizerState>    m_shadowRasterizer;
+
 };
 

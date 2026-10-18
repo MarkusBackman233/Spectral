@@ -186,6 +186,7 @@
     <ClCompile Include="GrassRenderer.cpp" />
     <ClCompile Include="GuiManager.cpp" />
     <ClCompile Include="GuizmoRenderer.cpp" />
+    <ClCompile Include="IDrawable.cpp" />
     <ClCompile Include="iInput.cpp" />
     <ClCompile Include="IMaterial.cpp" />
     <ClCompile Include="InputManager.cpp" />
@@ -298,6 +299,7 @@
     <ClInclude Include="GrassRenderer.h" />
     <ClInclude Include="GuiManager.h" />
     <ClInclude Include="GuizmoRenderer.h" />
+    <ClInclude Include="IDrawable.h" />
     <ClInclude Include="iInput.h" />
     <ClInclude Include="IMaterial.h" />
     <ClInclude Include="InputIds.h" />

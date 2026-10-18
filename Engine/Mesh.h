@@ -21,6 +21,7 @@ public:
 
 	Mesh(const std::string& name);
 
+
 	const std::string& GetFilename();
 
 	void CalculateBoundingBox();
@@ -32,8 +33,8 @@ public:
 	std::vector<Vertex> vertexes;
 	std::vector<uint32_t> indices32;
 
-	Microsoft::WRL::ComPtr<ID3D11Buffer> m_pVertexBuffer;
-	Microsoft::WRL::ComPtr<ID3D11Buffer> m_pIndexBuffer;
+	Microsoft::WRL::ComPtr<ID3D11Buffer> m_pVertexBuffer = nullptr;
+	Microsoft::WRL::ComPtr<ID3D11Buffer> m_pIndexBuffer = nullptr;
 
 private:
 

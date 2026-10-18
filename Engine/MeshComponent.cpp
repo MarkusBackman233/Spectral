@@ -11,6 +11,7 @@
 #include <MaterialEditor.h>
 #endif // EDITOR
 #include <Thumbnail.h>
+#include "RenderManager.h"
 MeshComponent::MeshComponent(GameObject* owner)
     : Component(owner)
     , m_mesh(nullptr)
@@ -92,6 +93,10 @@ void MeshComponent::Render()
         //{
         //}
         RenderSubMesh(m_mesh->m_root);
+        if (m_mesh->m_billboardBuffer)
+        {
+            RenderManager::GetInstance()->GetInstanceManager()->AddInstance(DrawableInstance{ m_mesh->m_billboardBuffer, m_mesh->GetMaterials().back() }, GetOwner()->GetWorldMatrix());
+        }
     }
 }
 
@@ -113,7 +118,6 @@ void MeshComponent::RenderSubMesh(const SubMesh& subMesh)
     {
         RenderSubMesh(subMesh);
     }
-
 }
 
 bool MeshComponent::EditMaterial(SubMesh& subMesh)

@@ -8,6 +8,7 @@
 #include <Editor.h>
 #include "DefaultMaterial.h"
 #include "RenderManager.h"
+#include <ShlObj.h>
 VegetationComponent::VegetationComponent(GameObject* owner)
 	: Component(owner)
 {
@@ -17,6 +18,7 @@ VegetationComponent::VegetationComponent(GameObject* owner)
     m_model->m_root.m_mesh = std::make_shared<Mesh>("Foliage");
     m_model->GetMaterials().push_back(ResourceManager::GetInstance()->GetResource<DefaultMaterial>("Default.material"));
     m_model->GetMaterials().push_back(ResourceManager::GetInstance()->GetResource<DefaultMaterial>("Default.material"));
+    m_model->m_billboardBuffer = std::make_shared<BillboardVertexData>();
     Generate();
 
 }
@@ -38,10 +40,7 @@ void VegetationComponent::Start()
 Json::Object VegetationComponent::SaveComponent()
 {
 
-    m_model->SetPath(Editor::GetInstance()->GetAssetBrowser()->m_currentOpenFolder / m_model->m_filename);
-    m_model->CalculateBoundingBox();
-    ResourceManager::GetInstance()->AddResource<Model>(m_model);
-    m_model->Save();
+
 
 	Json::Object object;
 
@@ -57,25 +56,34 @@ void VegetationComponent::LoadComponent(const rapidjson::Value& object)
 
 void VegetationComponent::Render()
 {
-    //if (m_instData.Buffer)
-    //{
-    //    m_instData.Buffer.Reset();
-    //}
-    //BillboardRenderer::AddBillboard(m_leafMaterial, BillboardRenderData{ *m_billboardVertices.get(), m_instData});
-
-    //DrawSpline(m_spline, m, m_params.TrunkBottomWidth, m_params.TrunkTopWidth);
-    //
-    //for (auto& branch : m_branches)
-    //{
-    //    Math::Matrix b = Math::Matrix::MakeRotationY(branch.m_rotationInRads);
-    //    b.SetPosition(m_spline.GetPositionAtFraction(branch.m_fraction));
-    //
-    //    b = b * Math::Matrix::MakeScale(Math::Vector3(branch.m_scale));
-    //
-    //    DrawSpline(branch.m_spline, b * m, m_params.BranchStartWidth * branch.m_scale, m_params.BranchEndWidth * branch.m_scale);
-    //}
+    if (m_model.get() != nullptr)
+    {
+        RenderSubMesh(m_model->m_root);
+        if (m_model->m_billboardBuffer)
+        {
+            RenderManager::GetInstance()->GetInstanceManager()->AddInstance(DrawableInstance{ m_model->m_billboardBuffer, m_model->GetMaterials().back() }, GetOwner()->GetWorldMatrix());
+        }
+    }
 }
+void VegetationComponent::RenderSubMesh(const SubMesh& subMesh)
+{
+    if (subMesh.m_mesh)
+    {
 
+        auto& material = m_model->GetMaterials()[subMesh.m_materialIndex];
+        if (!material)
+        {
+            material = ResourceManager::GetInstance()->GetResource<DefaultMaterial>("Default.material");
+        }
+
+        Render::DrawInstance(subMesh.m_mesh, m_model->GetMaterials()[subMesh.m_materialIndex], subMesh.m_localMatrix * GetOwner()->GetWorldMatrix());
+    }
+
+    for (auto& subMesh : subMesh.m_submeshes)
+    {
+        RenderSubMesh(subMesh);
+    }
+}
 void VegetationComponent::Generate()
 {
     m_model->m_root.m_mesh->vertexes.clear();
@@ -89,9 +97,9 @@ void VegetationComponent::Generate()
     baseSpline.m_points.push_back(Math::Vector3(0.0f+ Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness), 4.0f+Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness), 0.0f+Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness)));
     baseSpline.m_points.push_back(Math::Vector3(0.0f+ Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness), 6.0f+Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness), 0.0f+Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness)));
     
-    if (m_model->m_billboardBuffer.Buffer)
+    if (m_model->m_billboardBuffer->Buffer)
     {
-        m_model->m_billboardBuffer.Buffer.Reset();
+        m_model->m_billboardBuffer->Buffer.Reset();
     }
 
     m_model->m_billboardVertices.clear();
@@ -157,8 +165,8 @@ void VegetationComponent::Generate()
 
     if (!m_model->m_billboardVertices.empty())
     {
-        m_model->m_billboardBuffer.Buffer = Render::CreateVertexBuffer(Render::GetDevice(), m_model->m_billboardVertices);
-        m_model->m_billboardBuffer.NbVertices = static_cast<uint32_t>(m_model->m_billboardVertices.size());
+        m_model->m_billboardBuffer->Buffer = Render::CreateVertexBuffer(Render::GetDevice(), m_model->m_billboardVertices);
+        m_model->m_billboardBuffer->NbVertices = static_cast<uint32_t>(m_model->m_billboardVertices.size());
     }
     m_model->m_root.m_mesh->CreateVertexAndIndexBuffer(Render::GetDevice());
     m_model->m_root.m_mesh->CalculateBoundingBox();
@@ -233,7 +241,7 @@ void VegetationComponent::AddBranch(const Spline& parentSpline, float startWidth
 
     float endWidth = startWidth * m_params.BranchWidthFalloff;
 
-    AddSplineToMesh(spline, Math::Matrix::MakeIdentity(), startWidth, endWidth,2,3);
+    AddSplineToMesh(spline, Math::Matrix::MakeIdentity(), startWidth, endWidth,4,5);
 
 
 
@@ -495,6 +503,47 @@ void VegetationComponent::ComponentEditor()
     if (ImGui::Button("Regenerate"))
     {
         Generate();
+    }
+    static bool m_showSavePopup = false;
+    static char m_saveNameBuffer[256] = "model";;
+
+    if (ImGui::BeginPopupModal("SaveModelPopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::Text("Enter file name:");
+
+        ImGui::InputText("##filename", m_saveNameBuffer, sizeof(m_saveNameBuffer));
+
+        ImGui::Separator();
+
+        if (ImGui::Button("Save"))
+        {
+            std::filesystem::path finalPath =Editor::GetInstance()->GetAssetBrowser()->m_currentOpenFolder / m_saveNameBuffer;
+
+            finalPath.replace_extension(IOManager::GetResourceData<ResourceType::Model>().SpectralExtension);
+            m_model->m_filename = finalPath.filename().string();
+            m_model->SetPath(finalPath);
+            m_model->CalculateBoundingBox();
+            ResourceManager::GetInstance()->AddResource<Model>(m_model);
+            m_model->Save();
+            Editor::GetInstance()->GetAssetBrowser()->RefreshFolder();
+            ImGui::CloseCurrentPopup();
+            m_showSavePopup = false;
+        }
+
+        ImGui::SameLine();
+
+        if (ImGui::Button("Cancel"))
+        {
+            ImGui::CloseCurrentPopup();
+            m_showSavePopup = false;
+        }
+
+        ImGui::EndPopup();
+    }
+    if (ImGui::Button("Save As"))
+    {
+        m_showSavePopup = true;
+        ImGui::OpenPopup("SaveModelPopup");
     }
 }
 #endif // EDITOR

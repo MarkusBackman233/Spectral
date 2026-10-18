@@ -8,6 +8,7 @@
 class Mesh;
 class Model;
 class DefaultMaterial;
+struct SubMesh;
 
 
 
@@ -47,7 +48,9 @@ public:
 
 	void Render() override;
 
+
 private:
+	void RenderSubMesh(const SubMesh& subMesh);
 
 	void Generate();
 

@@ -10,6 +10,9 @@
 #include "ProfilerManager.h"
 #include "TerrainComponent.h"
 #include "TerrainMaterial.h"
+#include "BillboardRenderer.h"
+#include "RenderManager.h"
+
 DeferredPipeline::DeferredPipeline()
 {
 }
@@ -50,7 +53,9 @@ void DeferredPipeline::RenderGBuffer(
     viewport.MaxDepth = 1.0f;
     context->RSSetViewports(1, &viewport);
     context->ClearRenderTargetView(deviceResources.GetBackBufferTarget(), Math::Vector4(0, 0, 0, 1).Data());
-    context->ClearDepthStencilView(deviceResources.GetDepthStencil(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+    context->ClearDepthStencilView(deviceResources.GetDepthStencil(),D3D11_CLEAR_DEPTH, 0.0f, 0);
+    context->OMSetDepthStencilState(deviceResources.GetDepthState(), 0);
+
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->OMSetBlendState(deviceResources.GetDefaultBlendState(), Math::Vector4(0, 0, 0, 1).Data(), 0xffffffff);
     ID3D11RenderTargetView* renderTargets[1]{ m_gBufferRTV.Get() };
@@ -67,7 +72,15 @@ void DeferredPipeline::RenderGBuffer(
     {
         if (instance.Material)
         {
-            instance.Material->Render(context, deviceResources, instance.Mesh, matrixes);
+            
+            if (instance.IsMesh())
+            {
+                instance.Material->Render(context, deviceResources, instance.GetMesh(), matrixes);
+            }
+            else if (instance.IsBillboard())
+            {
+                RenderManager::GetInstance()->m_billboardRenderer.Render(context, deviceResources, instance.GetBillboard(), std::dynamic_pointer_cast<DefaultMaterial>(instance.Material), matrixes);
+            }
         }
     }
 

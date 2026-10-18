@@ -40,6 +40,8 @@ public:
 
     ID3D11DepthStencilView* GetDepthStencil() const { return m_pDepthStencilView.Get(); }
     ID3D11ShaderResourceView* GetDepthSRV() const { return m_pDepthSRV.Get(); }
+    ID3D11DepthStencilState* GetDepthState() const { return m_pDepthState.Get(); }
+
     IDXGISwapChain* GetSwapChain() const { return m_pDXGISwapChain.Get(); }
 
     ID3D11SamplerState* GetDefaultSamplerState() const { return m_defaultSamplerState.Get(); }
@@ -81,6 +83,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Texture2D>         m_pDepthStencil;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView>  m_pDepthStencilView;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>   m_pDepthSRV;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilState>  m_pDepthState;
+
 
     D3D_FEATURE_LEVEL       m_featureLevel;
     D3D11_TEXTURE2D_DESC    m_bbDesc;

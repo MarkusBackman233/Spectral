@@ -28,7 +28,7 @@ public:
 	static ResourceType StaticType() { return ResourceType::Model; }
 	SubMesh m_root;
 	std::vector<BillboardVertex> m_billboardVertices;
-	BillboardVertexData m_billboardBuffer;
+	std::shared_ptr<BillboardVertexData> m_billboardBuffer;
 
 	Math::Vector3 GetBoundingBoxMin() const { return m_minBounds; }
 	Math::Vector3 GetBoundingBoxMax() const { return m_maxBounds; }
