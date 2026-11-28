@@ -3,6 +3,7 @@
 #include "rapidjson/document.h"
 #include "Json.h"
 class GameObject;
+
 class Component
 {
 public:
@@ -21,6 +22,13 @@ public:
 		AudioSource,
 		NavmeshActor,
 		Vegetation,
+		Animator,
+		Brush,
+		ReflectionProbe,
+		GIVolume,
+		Ragdoll,
+		ArmIK,
+		NavMeshBounds,
 
 		Num,
 
@@ -33,6 +41,8 @@ public:
 
 	virtual void Start() {};
 	virtual void Reset() {};
+	// Called when the owner is activated or deactivated, e.g. a scene object destroyed by a script during play
+	virtual void OnActiveChanged(bool active) {};
 	virtual void Update(float deltaTime) {};
 	virtual void Render() {};
 	
@@ -41,7 +51,13 @@ public:
 
 #ifdef EDITOR
 	virtual void ComponentEditor() {};
-	virtual void DisplayComponentIcon() {};
+	// Draws the component's icon on the same line as the last item, e.g. in the scene hierarchy
+	virtual void DisplayComponentIcon();
+	// Font Awesome glyph (UTF-8) and packed ImGui color used for the component in the hierarchy and viewport
+	virtual const char* GetIconGlyph();
+	virtual unsigned int GetIconColor();
+	// Editor only wireframes, selected is true when the owner or one of its parents is selected
+	virtual void DrawGizmos(bool selected) {};
 #endif // EDITOR
 
 	GameObject* GetOwner() { return m_owner; }

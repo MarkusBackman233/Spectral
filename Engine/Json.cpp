@@ -44,7 +44,21 @@ std::string Json::JsonToString(int indent) const
 
     if (std::holds_alternative<std::string>(m_value))
     {
-        return std::string("\"" + AsString() + "\"");
+        // Quotes, backslashes (Windows paths) and control characters would break the file
+        std::string escaped = "\"";
+        for (const char c : AsString())
+        {
+            switch (c)
+            {
+            case '\"': escaped += "\\\""; break;
+            case '\\': escaped += "\\\\"; break;
+            case '\n': escaped += "\\n"; break;
+            case '\r': escaped += "\\r"; break;
+            case '\t': escaped += "\\t"; break;
+            default:   escaped += c; break;
+            }
+        }
+        return escaped + "\"";
     }
     if (std::holds_alternative<float>(m_value)) 
     {
@@ -204,10 +218,11 @@ Json Json::ParseValue(const std::string& file, size_t& index, bool asArray /* = 
                 {
                     char ch = file[i];
 
-                    if (isdigit(ch) == false && ch != '.' && ch != '-')
+                    // Exponents too (1e-05), other tools write small numbers that way
+                    if (isdigit(ch) == false && ch != '.' && ch != '-' && ch != '+' && ch != 'e' && ch != 'E')
                     {
                         std::string contents(file.data() + index, i - index );
-                        if (contents.find('.') == std::string::npos) // if its an int not a float
+                        if (contents.find_first_of(".eE") == std::string::npos) // if its an int not a float
                         {
                             index = i;
                             AddItem(key, Json(std::stoi(contents)));
@@ -236,10 +251,16 @@ std::string Json::GetNextKey(const std::string& file, size_t& index)
     size_t startIndex = std::string::npos;
     for (size_t i = index; i < file.size(); i++)
     {
-        if (file[i] == '}')
+        const bool inString = startIndex != std::string::npos;
+        if (!inString && file[i] == '}')
         {
             index = i + 1;
             return "null";
+        }
+        if (inString && file[i] == '\\')
+        {
+            i++; // an escaped character, \" does not end the string
+            continue;
         }
         if (file[i] != '\"')
         {
@@ -248,14 +269,28 @@ std::string Json::GetNextKey(const std::string& file, size_t& index)
         if (startIndex == std::string::npos)
         {
             startIndex = i;
+            continue;
         }
-        else
+        // The closing quote, escaped characters (\" \\ \n...) are turned back into what they stand for
+        std::string contents;
+        for (size_t c = startIndex + 1; c < i; c++)
         {
-            std::string contents(file.data() + startIndex + 1, i - startIndex - 1);
-            index = i + 1;
-           
-            return contents;
+            if (file[c] == '\\' && c + 1 < i)
+            {
+                c++;
+                switch (file[c])
+                {
+                case 'n': contents += '\n'; break;
+                case 'r': contents += '\r'; break;
+                case 't': contents += '\t'; break;
+                default:  contents += file[c]; break;
+                }
+                continue;
+            }
+            contents += file[c];
         }
+        index = i + 1;
+        return contents;
     }
     return "null";
 }

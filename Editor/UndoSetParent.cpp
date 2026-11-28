@@ -6,6 +6,7 @@
 UndoSetParent::UndoSetParent(const GameObject* object, const GameObject* previousParent)
 {
 	m_undoStates = { object->GetId(),  previousParent ? previousParent->GetId() : 0};
+	m_parentBone = object->GetParentBone();
 }
 
 UndoSetParent::~UndoSetParent()
@@ -31,10 +32,33 @@ void UndoSetParent::Execute()
 					if (parent->GetId() == m_undoStates.second)
 					{
 						obj->SetParent(parent.get());
+						obj->SetParentBone(m_parentBone);
 					}
 				}
 			}
 			break;
+		}
+	}
+}
+
+UndoSetEnabled::UndoSetEnabled(const std::vector<GameObject*>& objects)
+{
+	for (const GameObject* object : objects)
+	{
+		m_states.emplace_back(object->GetId(), object->IsEnabled());
+	}
+}
+
+void UndoSetEnabled::Execute()
+{
+	for (auto& object : ObjectManager::GetInstance()->GetGameObjects())
+	{
+		for (const auto& [id, enabled] : m_states)
+		{
+			if (object->GetId() == id)
+			{
+				object->SetEnabled(enabled);
+			}
 		}
 	}
 }

@@ -1,7 +1,9 @@
 #include "pch.h"
 
 #include "DeviceResources.h"
+#include "GpuProfiler.h"
 #include <dxgi1_3.h>
+#include <dxgi1_5.h>
 #include <mutex>
 #include "iRender.h"
 #include "Vector2.h"
@@ -49,7 +51,9 @@ void DeviceResources::CreateDeviceResources()
     {
         Microsoft::WRL::ComPtr<ID3D11SamplerState> samplerState;
         D3D11_SAMPLER_DESC samplerDesc = {};
-        samplerDesc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR; // Linear filtering
+        // Anisotropic: MaxAnisotropy only applies with this filter. With MIN_MAG_MIP_LINEAR every material's textures
+        // fell to blurry mips at grazing angles, and normal maps (water ripples) went flat a few meters away
+        samplerDesc.Filter = D3D11_FILTER_ANISOTROPIC;
         samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP; // Wrap addressing mode
         samplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP; // Wrap addressing mode
         samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP; // Wrap addressing mode
@@ -57,10 +61,10 @@ void DeviceResources::CreateDeviceResources()
         samplerDesc.MaxAnisotropy = 16;
         samplerDesc.MinLOD = 0;
         samplerDesc.MaxLOD = D3D11_FLOAT32_MAX;
-        
-        
+
+
         ThrowIfFailed(device->CreateSamplerState(&samplerDesc, &samplerState));
-        samplerState.As(&m_defaultSamplerState);    
+        samplerState.As(&m_defaultSamplerState);
     }    
     {
         Microsoft::WRL::ComPtr<ID3D11SamplerState> samplerState;
@@ -148,6 +152,17 @@ void DeviceResources::CreateWindowResources(HWND hWnd, const Math::Vector2& wind
 
     Microsoft::WRL::ComPtr<IDXGIFactory> factory;
     adapter->GetParent(IID_PPV_ARGS(&factory));
+
+    Microsoft::WRL::ComPtr<IDXGIFactory5> factory5;
+    if (SUCCEEDED(factory.As(&factory5)))
+    {
+        BOOL allowTearing = FALSE;
+        m_tearingSupported = SUCCEEDED(factory5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allowTearing, sizeof(allowTearing))) && allowTearing;
+    }
+    if (m_tearingSupported)
+    {
+        desc.Flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+    }
 
     ThrowIfFailed(factory->CreateSwapChain(m_pd3dDevice.Get(),&desc,&m_pDXGISwapChain));
 
@@ -249,6 +264,9 @@ void DeviceResources::ConfigureViewport(const Math::Vector2& windowSize)
             m_pDepthStencil.Get(),
             &dsvDesc,
             &m_pDepthStencilView));
+    dsvDesc.Flags = D3D11_DSV_READ_ONLY_DEPTH;
+    ThrowIfFailed(m_pd3dDevice->CreateDepthStencilView(m_pDepthStencil.Get(), &dsvDesc, &m_pReadOnlyDepthStencilView));
+    dsvDesc.Flags = 0;
 
     ThrowIfFailed(
         m_pd3dDevice->CreateShaderResourceView(
@@ -288,12 +306,14 @@ void DeviceResources::ReleaseViewport()
     m_pPostSRV.Reset();
     m_pRenderTargetSRV.Reset();
     m_pDepthStencilView.Reset();
+    m_pReadOnlyDepthStencilView.Reset();
     m_pDepthStencil.Reset();
 }
 
 void DeviceResources::ResizeSwapchain()
 {
-    ThrowIfFailed(m_pDXGISwapChain->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, 0));
+    // The flags have to match the swap chain's
+    ThrowIfFailed(m_pDXGISwapChain->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, m_tearingSupported ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0));
 }
 
 LockedContext DeviceResources::GetLockedDeviceContext()
@@ -305,5 +325,12 @@ LockedContext DeviceResources::GetLockedDeviceContext()
 
 void DeviceResources::Present()
 {
-    m_pDXGISwapChain->Present(1, 0);
+    if (GpuProfiler::VSync)
+    {
+        m_pDXGISwapChain->Present(1, 0);
+    }
+    else
+    {
+        m_pDXGISwapChain->Present(0, m_tearingSupported ? DXGI_PRESENT_ALLOW_TEARING : 0);
+    }
 }

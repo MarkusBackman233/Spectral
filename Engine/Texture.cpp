@@ -93,11 +93,18 @@ bool Texture::LoadFromResource(unsigned char* bytes, size_t size)
 {
 	int width, height, channels;
 
+	// Always 4 channels: the texture is created as RGBA. Asking for the file's own channel count read an RGB image
+	// as RGBA, a garbled texture and a read past the end of stb_image's buffer
 	unsigned char* image = stbi_load_from_memory(
 		bytes,
 		static_cast<int>(size),
-		&width, &height, &channels, 0
+		&width, &height, &channels, STBI_rgb_alpha
 	);
+	if (!image)
+	{
+		Logger::Error("Could not load an embedded texture: {}", stbi_failure_reason());
+		return false;
+	}
 	Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
 	Render::CreateTexture(image, Math::Vector2i(width, height), texture, DXGI_FORMAT_R8G8B8A8_UNORM);
 	stbi_image_free(image);
@@ -137,4 +144,8 @@ void Texture::GenerateMips(ID3D11Texture2D* texture)
 	ThrowIfFailed(device->CreateShaderResourceView(mipTexture.Get(), &srvDesc, m_textureSRV.GetAddressOf()));
 
 	lockedContext.GetContext()->GenerateMips(m_textureSRV.Get());
+	// The mip chain is the texture from now on. LoadTexture / LoadFromResource never stored theirs, so the built-in
+	// textures had none (the GI bake saw the default grid material as untextured), and the others kept a second,
+	// mipless copy alive next to this one
+	m_texture = mipTexture;
 }

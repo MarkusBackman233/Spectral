@@ -21,4 +21,5 @@ private:
 	void UpdateGameState();
 
 	GameState m_gameState;
+	bool m_restartPending;
 };

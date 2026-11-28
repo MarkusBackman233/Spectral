@@ -16,12 +16,13 @@ void Mesh::CreateVertexAndIndexBuffer(ID3D11Device* device)
 {
 	m_pVertexBuffer = Render::CreateVertexBuffer(device, vertexes);
 	m_pIndexBuffer = Render::CreateIndexBuffer(device, indices32);
+	m_version++;
 }
 
 void Mesh::CalculateBoundingBox()
 {
 	m_minBounds = Math::Vector3(std::numeric_limits<float>::max(),std::numeric_limits<float>::max(),std::numeric_limits<float>::max());
-	m_maxBounds = Math::Vector3(std::numeric_limits<float>::min(),std::numeric_limits<float>::min(),std::numeric_limits<float>::min());
+	m_maxBounds = Math::Vector3(std::numeric_limits<float>::lowest(),std::numeric_limits<float>::lowest(),std::numeric_limits<float>::lowest());
 
 	for (const auto& vertex : vertexes)
 	{

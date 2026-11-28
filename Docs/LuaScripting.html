@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>LuaScripting.md</title>
+<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
+
+<style>
+/* https://github.com/microsoft/vscode/blob/master/extensions/markdown-language-features/media/markdown.css */
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+body {
+	font-family: var(--vscode-markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif);
+	font-size: var(--vscode-markdown-font-size, 14px);
+	padding: 0 26px;
+	line-height: var(--vscode-markdown-line-height, 22px);
+	word-wrap: break-word;
+}
+
+#code-csp-warning {
+	position: fixed;
+	top: 0;
+	right: 0;
+	color: white;
+	margin: 16px;
+	text-align: center;
+	font-size: 12px;
+	font-family: sans-serif;
+	background-color:#444444;
+	cursor: pointer;
+	padding: 6px;
+	box-shadow: 1px 1px 1px rgba(0,0,0,.25);
+}
+
+#code-csp-warning:hover {
+	text-decoration: none;
+	background-color:#007acc;
+	box-shadow: 2px 2px 2px rgba(0,0,0,.25);
+}
+
+body.scrollBeyondLastLine {
+	margin-bottom: calc(100vh - 22px);
+}
+
+body.showEditorSelection .code-line {
+	position: relative;
+}
+
+body.showEditorSelection .code-active-line:before,
+body.showEditorSelection .code-line:hover:before {
+	content: "";
+	display: block;
+	position: absolute;
+	top: 0;
+	left: -12px;
+	height: 100%;
+}
+
+body.showEditorSelection li.code-active-line:before,
+body.showEditorSelection li.code-line:hover:before {
+	left: -30px;
+}
+
+.vscode-light.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.15);
+}
+
+.vscode-light.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.40);
+}
+
+.vscode-light.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-dark.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.4);
+}
+
+.vscode-dark.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.60);
+}
+
+.vscode-dark.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-high-contrast.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 160, 0, 0.7);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 160, 0, 1);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+img {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+a {
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+a:focus,
+input:focus,
+select:focus,
+textarea:focus {
+	outline: 1px solid -webkit-focus-ring-color;
+	outline-offset: -1px;
+}
+
+hr {
+	border: 0;
+	height: 2px;
+	border-bottom: 2px solid;
+}
+
+h1 {
+	padding-bottom: 0.3em;
+	line-height: 1.2;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+}
+
+h1, h2, h3 {
+	font-weight: normal;
+}
+
+table {
+	border-collapse: collapse;
+}
+
+table > thead > tr > th {
+	text-align: left;
+	border-bottom: 1px solid;
+}
+
+table > thead > tr > th,
+table > thead > tr > td,
+table > tbody > tr > th,
+table > tbody > tr > td {
+	padding: 5px 10px;
+}
+
+table > tbody > tr + tr > td {
+	border-top: 1px solid;
+}
+
+blockquote {
+	margin: 0 7px 0 5px;
+	padding: 0 16px 0 10px;
+	border-left-width: 5px;
+	border-left-style: solid;
+}
+
+code {
+	font-family: Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace, "Droid Sans Fallback";
+	font-size: 1em;
+	line-height: 1.357em;
+}
+
+body.wordWrap pre {
+	white-space: pre-wrap;
+}
+
+pre:not(.hljs),
+pre.hljs code > div {
+	padding: 16px;
+	border-radius: 3px;
+	overflow: auto;
+}
+
+pre code {
+	color: var(--vscode-editor-foreground);
+	tab-size: 4;
+}
+
+/** Theming */
+
+.vscode-light pre {
+	background-color: rgba(220, 220, 220, 0.4);
+}
+
+.vscode-dark pre {
+	background-color: rgba(10, 10, 10, 0.4);
+}
+
+.vscode-high-contrast pre {
+	background-color: rgb(0, 0, 0);
+}
+
+.vscode-high-contrast h1 {
+	border-color: rgb(0, 0, 0);
+}
+
+.vscode-light table > thead > tr > th {
+	border-color: rgba(0, 0, 0, 0.69);
+}
+
+.vscode-dark table > thead > tr > th {
+	border-color: rgba(255, 255, 255, 0.69);
+}
+
+.vscode-light h1,
+.vscode-light hr,
+.vscode-light table > tbody > tr + tr > td {
+	border-color: rgba(0, 0, 0, 0.18);
+}
+
+.vscode-dark h1,
+.vscode-dark hr,
+.vscode-dark table > tbody > tr + tr > td {
+	border-color: rgba(255, 255, 255, 0.18);
+}
+
+</style>
+
+<style>
+/* Tomorrow Theme */
+/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
+/* Original theme - https://github.com/chriskempson/tomorrow-theme */
+
+/* Tomorrow Comment */
+.hljs-comment,
+.hljs-quote {
+	color: #8e908c;
+}
+
+/* Tomorrow Red */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-regexp,
+.hljs-deletion {
+	color: #c82829;
+}
+
+/* Tomorrow Orange */
+.hljs-number,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-literal,
+.hljs-type,
+.hljs-params,
+.hljs-meta,
+.hljs-link {
+	color: #f5871f;
+}
+
+/* Tomorrow Yellow */
+.hljs-attribute {
+	color: #eab700;
+}
+
+/* Tomorrow Green */
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+	color: #718c00;
+}
+
+/* Tomorrow Blue */
+.hljs-title,
+.hljs-section {
+	color: #4271ae;
+}
+
+/* Tomorrow Purple */
+.hljs-keyword,
+.hljs-selector-tag {
+	color: #8959a8;
+}
+
+.hljs {
+	display: block;
+	overflow-x: auto;
+	color: #4d4d4c;
+	padding: 0.5em;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: bold;
+}
+</style>
+
+<style>
+/*
+ * Markdown PDF CSS
+ */
+
+ body {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif, "Meiryo";
+	padding: 0 12px;
+}
+
+pre {
+	background-color: #f8f8f8;
+	border: 1px solid #cccccc;
+	border-radius: 3px;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+pre:not(.hljs) {
+	padding: 23px;
+	line-height: 19px;
+}
+
+blockquote {
+	background: rgba(127, 127, 127, 0.1);
+	border-color: rgba(0, 122, 204, 0.5);
+}
+
+.emoji {
+	height: 1.4em;
+}
+
+code {
+	font-size: 14px;
+	line-height: 19px;
+}
+
+/* for inline code */
+:not(pre):not(.hljs) > code {
+	color: #C9AE75; /* Change the old color so it seems less like an error */
+	font-size: inherit;
+}
+
+/* Page Break : use <div class="page"/> or <div class="page"></div> to insert page break
+-------------------------------------------------------- */
+.page {
+	page-break-after: always;
+}
+
+</style>
+
+<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
+          ? 'dark'
+          : 'default'
+    });
+  </script>
+<h1 id="lua-scripting">Lua scripting</h1>
+<p>Gameplay in Spectral is written in Lua. Every game object can run scripts through a <strong>Script component</strong>, and scripts
+can move objects, read input, use physics, play sounds, spawn prefabs and draw a HUD.</p>
+<p>Scripts run on <a href="https://luajit.org/">LuaJIT</a>, so the language is <strong>Lua 5.1</strong> (with LuaJIT extensions such as <code>goto</code>).
+Lua 5.3+ features like the <code>//</code> operator or native integers are not available.</p>
+<ul>
+<li><a href="#quick-start">Quick start</a></li>
+<li><a href="#how-scripts-run">How scripts run</a></li>
+<li><a href="#callbacks">Callbacks</a></li>
+<li><a href="#api-reference">API reference</a>
+<ul>
+<li><a href="#game-objects">Game objects</a> · <a href="#vector3--vector2">Vector3 / Vector2</a> · <a href="#transform">Transform</a></li>
+<li><a href="#components">Components</a> · <a href="#input">Input</a> · <a href="#physics">Physics</a> · <a href="#navigation">Navigation</a></li>
+<li><a href="#messages-and-globals">Messages &amp; globals</a> · <a href="#audio">Audio</a> · <a href="#drawing-and-hud">Drawing &amp; HUD</a> · <a href="#utilities">Utilities</a></li>
+</ul>
+</li>
+<li><a href="#recipes">Recipes</a></li>
+<li><a href="#gotchas">Gotchas</a></li>
+</ul>
+<hr>
+<h2 id="quick-start">Quick start</h2>
+<ol>
+<li>Create a file in your project's <code>Scripts/</code> folder, for example <code>Spinner.lua</code>.</li>
+<li>Select a game object, add a <strong>Script component</strong> and press <strong>Select Script</strong> to pick the file.</li>
+<li>Press play.</li>
+</ol>
+<pre class="hljs"><code><div><span class="hljs-comment">-- Spinner.lua: spins the object and bobs it up and down</span>
+
+<span class="hljs-keyword">local</span> SPEED = <span class="hljs-number">1.5</span>      <span class="hljs-comment">-- radians per second</span>
+<span class="hljs-keyword">local</span> HEIGHT = <span class="hljs-number">0.25</span>    <span class="hljs-comment">-- meters</span>
+
+<span class="hljs-keyword">local</span> startPosition
+
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Start</span><span class="hljs-params">()</span></span>
+    startPosition = This:GetPosition()
+<span class="hljs-keyword">end</span>
+
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Update</span><span class="hljs-params">(dt)</span></span>
+    This:Rotate(Vector3(<span class="hljs-number">0</span>, SPEED * dt, <span class="hljs-number">0</span>))
+
+    <span class="hljs-keyword">local</span> offset = <span class="hljs-built_in">math</span>.<span class="hljs-built_in">sin</span>(GetTime() * <span class="hljs-number">2.0</span>) * HEIGHT
+    This:SetPosition(startPosition + Vector3(<span class="hljs-number">0</span>, offset, <span class="hljs-number">0</span>))
+<span class="hljs-keyword">end</span>
+</div></code></pre>
+<p>Double clicking a <code>.lua</code> file in the asset browser opens it in your default text editor, and the <strong>Edit Asset</strong> window
+shows a live preview of it.</p>
+<hr>
+<h2 id="how-scripts-run">How scripts run</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>One state per component</strong></td>
+<td>Every Script component runs its own copy of the script in its own Lua state. Two objects using <code>Enemy.lua</code> do not share variables. Use <a href="#messages-and-globals">messages or globals</a> to talk between scripts.</td>
+</tr>
+<tr>
+<td><strong>Loaded on play</strong></td>
+<td>The file is read when the simulation starts (or when a prefab is spawned). Edit your script while stopped, the change is picked up the next time you press play.</td>
+</tr>
+<tr>
+<td><strong><code>This</code></strong></td>
+<td>A global that holds the game object the script is attached to.</td>
+</tr>
+<tr>
+<td><strong><code>Input</code>, <code>Navigation</code></strong></td>
+<td>Globals for the <a href="#input">input</a> and <a href="#navigation">navigation</a> systems.</td>
+</tr>
+<tr>
+<td><strong>Top level code</strong></td>
+<td>Runs once when the file is loaded, before <code>Start</code>. All bindings are already available there.</td>
+</tr>
+<tr>
+<td><strong>Errors</strong></td>
+<td>A Lua error is written to the log with the file and function name, and stops the simulation in the editor.</td>
+</tr>
+<tr>
+<td><strong>Standard libraries</strong></td>
+<td>All Lua libraries are opened (<code>math</code>, <code>string</code>, <code>table</code>, <code>os</code>, <code>io</code>, ...).</td>
+</tr>
+</tbody>
+</table>
+<p>Prefer <code>local</code> for your variables. A plain <code>x = 1</code> creates a global in the script's own state. That's harmless, but
+<code>local</code> is faster and clearer.</p>
+<hr>
+<h2 id="callbacks">Callbacks</h2>
+<p>Define any of these functions and the engine calls them. All of them are optional.</p>
+<pre class="hljs"><code><div><span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Start</span><span class="hljs-params">()</span></span>
+    <span class="hljs-comment">-- Called once when the simulation starts or the object is spawned</span>
+<span class="hljs-keyword">end</span>
+
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Update</span><span class="hljs-params">(dt)</span></span>
+    <span class="hljs-comment">-- Called every frame, dt is the frame time in seconds</span>
+<span class="hljs-keyword">end</span>
+
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">OnContact</span><span class="hljs-params">(other, impulse, position)</span></span>
+    <span class="hljs-comment">-- Physics contact. other is the GameObject that was hit (can be nil, e.g. a character controller),</span>
+    <span class="hljs-comment">-- impulse is the strength of the hit and position is a Vector3 in world space</span>
+<span class="hljs-keyword">end</span>
+
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">OnMessage</span><span class="hljs-params">(name, value, vector, sender)</span></span>
+    <span class="hljs-comment">-- Another script called SendMessage on this object, see &quot;Messages and globals&quot;.</span>
+    <span class="hljs-comment">-- Return a number to answer the sender (returning nothing counts as 0)</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>
+<span class="hljs-keyword">end</span>
+</div></code></pre>
+<hr>
+<h2 id="api-reference">API reference</h2>
+<p>Methods on objects are called with a colon: <code>This:GetPosition()</code>, <code>Input:GetKeyHeld(&quot;W&quot;)</code>.
+Free functions are called directly: <code>SpawnPrefab(&quot;Crate&quot;)</code>.</p>
+<p>All angles are in <strong>radians</strong> unless the name says degrees. Use <code>math.rad(degrees)</code> to convert.</p>
+<h3 id="game-objects">Game objects</h3>
+<h4 id="finding-and-creating">Finding and creating</h4>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Returns</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GetGameObjectWithName(name)</code></td>
+<td><code>GameObject</code> or <code>nil</code></td>
+<td>First object with the exact name.</td>
+</tr>
+<tr>
+<td><code>FindGameObjectsWithPrefix(prefix)</code></td>
+<td>table of <code>GameObject</code></td>
+<td>Every object whose name starts with <code>prefix</code>.</td>
+</tr>
+<tr>
+<td><code>CreateObject(name)</code></td>
+<td><code>GameObject</code></td>
+<td>Creates an empty object. It is removed when the simulation stops.</td>
+</tr>
+<tr>
+<td><code>AddComponentToGameObject(object, name)</code></td>
+<td></td>
+<td>Adds <code>&quot;Mesh&quot;</code> (a default cube), <code>&quot;Light&quot;</code> or <code>&quot;Rigidbody&quot;</code> (makes an existing Mesh dynamic).</td>
+</tr>
+<tr>
+<td><code>SpawnPrefab(name)</code></td>
+<td><code>GameObject</code> or <code>nil</code></td>
+<td>Spawns the prefab <code>Prefabs/&lt;name&gt;.prefab</code> and starts its scripts.</td>
+</tr>
+<tr>
+<td><code>SpawnPrefabAt(name, position [, yaw])</code></td>
+<td><code>GameObject</code> or <code>nil</code></td>
+<td>Same, placed at <code>position</code> and rotated <code>yaw</code> radians around Y. Use this for physics objects so they spawn in the right place.</td>
+</tr>
+<tr>
+<td><code>Destroy(object)</code></td>
+<td></td>
+<td>Destroys the object and its children at the end of the frame.</td>
+</tr>
+<tr>
+<td><code>IsAlive(object)</code></td>
+<td><code>bool</code></td>
+<td><code>false</code> once the object was destroyed or deactivated.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="gameobject-methods">GameObject methods</h4>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GetName()</code> / <code>SetName(name)</code></td>
+<td>Object name.</td>
+</tr>
+<tr>
+<td><code>GetId()</code></td>
+<td>Unique id as a number.</td>
+</tr>
+<tr>
+<td><code>GetPosition()</code> / <code>SetPosition(vector3)</code></td>
+<td>World position.</td>
+</tr>
+<tr>
+<td><code>GetRotation()</code> / <code>SetRotation(vector3)</code></td>
+<td>Euler rotation in radians (X, then Y, then Z).</td>
+</tr>
+<tr>
+<td><code>Rotate(vector3)</code></td>
+<td>Adds to the current rotation.</td>
+</tr>
+<tr>
+<td><code>GetScale()</code> / <code>SetScale(vector3)</code></td>
+<td>Scale.</td>
+</tr>
+<tr>
+<td><code>GetFront()</code> / <code>GetLeft()</code> / <code>GetUp()</code></td>
+<td>Direction vectors (normalized).</td>
+</tr>
+<tr>
+<td><code>GetTransform()</code> / <code>SetTransform(transform)</code></td>
+<td>The full world <a href="#transform">Transform</a>. <code>GetTransform</code> returns a copy, so call <code>SetTransform</code> after you change it.</td>
+</tr>
+<tr>
+<td><code>GetParent()</code> / <code>GetRoot()</code></td>
+<td>Parent object (<code>nil</code> for roots) and the top of the hierarchy.</td>
+</tr>
+<tr>
+<td><code>GetChildren()</code></td>
+<td>Table of child objects.</td>
+</tr>
+<tr>
+<td><code>FindChild(name)</code></td>
+<td>Direct child with the name, or <code>nil</code>.</td>
+</tr>
+<tr>
+<td><code>GetMeshComponent()</code>, <code>GetRigidbodyComponent()</code>, <code>GetLightComponent()</code>, <code>GetAudioSourceComponent()</code>, <code>GetCharacterControllerComponent()</code>, <code>GetNavmeshActorComponent()</code></td>
+<td>The <a href="#components">component</a>, or <code>nil</code> if the object doesn't have one.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="vector3--vector2">Vector3 / Vector2</h3>
+<pre class="hljs"><code><div><span class="hljs-keyword">local</span> a = Vector3(<span class="hljs-number">1</span>, <span class="hljs-number">2</span>, <span class="hljs-number">3</span>)
+<span class="hljs-keyword">local</span> b = Vector3()            <span class="hljs-comment">-- (0, 0, 0)</span>
+<span class="hljs-keyword">local</span> flat = Vector2(<span class="hljs-number">4</span>, <span class="hljs-number">5</span>)
+
+<span class="hljs-built_in">print</span>(a.x, a.y, a.z)
+<span class="hljs-keyword">local</span> c = a + b * <span class="hljs-number">2.0</span>          <span class="hljs-comment">-- +, -, * and / work with vectors and numbers</span>
+<span class="hljs-keyword">local</span> d = -a
+Log(<span class="hljs-built_in">tostring</span>(a))               <span class="hljs-comment">-- &quot;(1.00, 2.00, 3.00)&quot;</span>
+</div></code></pre>
+<table>
+<thead>
+<tr>
+<th>Vector3 method</th>
+<th>Returns</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Length()</code> / <code>LengthSquared()</code></td>
+<td>number</td>
+<td>Length of the vector. <code>LengthSquared</code> is cheaper for comparisons.</td>
+</tr>
+<tr>
+<td><code>Normalize()</code></td>
+<td>Vector3</td>
+<td>A <strong>new</strong> unit length vector, the original is not changed.</td>
+</tr>
+<tr>
+<td><code>Dot(other)</code></td>
+<td>number</td>
+<td>Dot product.</td>
+</tr>
+<tr>
+<td><code>Cross(other)</code></td>
+<td>Vector3</td>
+<td>Cross product.</td>
+</tr>
+<tr>
+<td><code>Distance(other)</code></td>
+<td>number</td>
+<td>Distance between two points.</td>
+</tr>
+<tr>
+<td><code>Lerp(other, t)</code></td>
+<td>Vector3</td>
+<td>Linear interpolation, <code>t</code> from 0 to 1.</td>
+</tr>
+<tr>
+<td><code>Copy()</code></td>
+<td>Vector3</td>
+<td>An independent copy, see <a href="#gotchas">Gotchas</a>.</td>
+</tr>
+</tbody>
+</table>
+<p><code>Vector2</code> has <code>x</code>, <code>y</code>, the same operators, <code>Length()</code>, <code>Normalize()</code>, <code>Dot()</code> and <code>Cross()</code>.</p>
+<p>Operations with a number apply to every component: <code>Vector3(1, 2, 3) + 1</code> is <code>(2, 3, 4)</code>, and <code>a * b</code> with two
+vectors multiplies component by component.</p>
+<h3 id="transform">Transform</h3>
+<p>A 4x4 world matrix. Get one from <code>object:GetTransform()</code>, <code>Transform()</code> (identity) or <code>MakeTransform</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Function / method</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Transform()</code></td>
+<td>Identity matrix.</td>
+</tr>
+<tr>
+<td><code>MakeTransform(position, rotation)</code></td>
+<td>Matrix from a position and an euler rotation in radians.</td>
+</tr>
+<tr>
+<td><code>GetPosition()</code> / <code>SetPosition(vector3)</code></td>
+<td>Translation.</td>
+</tr>
+<tr>
+<td><code>GetFront()</code> / <code>GetLeft()</code> / <code>GetUp()</code></td>
+<td>Direction vectors.</td>
+</tr>
+<tr>
+<td><code>GetScale()</code> / <code>GetRotation()</code></td>
+<td>Scale and euler rotation (radians).</td>
+</tr>
+<tr>
+<td><code>TransformPoint(point)</code></td>
+<td>Local point to world space.</td>
+</tr>
+<tr>
+<td><code>TransformDirection(direction)</code></td>
+<td>Rotates a direction, ignores translation.</td>
+</tr>
+<tr>
+<td><code>Inverse()</code></td>
+<td>Inverted matrix, turns world space into local space.</td>
+</tr>
+<tr>
+<td><code>LookAt(position, target [, up])</code></td>
+<td>Turns the matrix into a <strong>view</strong> matrix looking from <code>position</code> to <code>target</code>. For an object that should face the target, use <code>:Inverse()</code> on the result.</td>
+</tr>
+<tr>
+<td><code>a * b</code></td>
+<td>Combines two transforms.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="components">Components</h3>
+<h4 id="meshcomponent-rendering-and-the-physics-body">MeshComponent: rendering and the physics body</h4>
+<p>Physics actors live on the mesh component, so this is where you push things around.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SetVisible(bool)</code> / <code>IsVisible()</code></td>
+<td>Show or hide the mesh.</td>
+</tr>
+<tr>
+<td><code>SetMaterial(name)</code></td>
+<td>Swap the material, e.g. <code>&quot;Red.material&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>IsDynamic()</code> / <code>IsKinematic()</code> / <code>SetKinematic(bool)</code></td>
+<td>Body type. A kinematic body is moved by code and not by forces.</td>
+</tr>
+<tr>
+<td><code>AddForce(vector3)</code></td>
+<td>Continuous force, call it every frame.</td>
+</tr>
+<tr>
+<td><code>AddImpulse(vector3)</code></td>
+<td>Instant push, e.g. an explosion or a kick.</td>
+</tr>
+<tr>
+<td><code>AddImpulseAtPosition(impulse, position)</code></td>
+<td>Push at a world position, this also makes the body spin.</td>
+</tr>
+<tr>
+<td><code>AddTorqueImpulse(vector3)</code></td>
+<td>Instant spin.</td>
+</tr>
+<tr>
+<td><code>GetVelocity()</code> / <code>SetVelocity(vector3)</code></td>
+<td>Linear velocity.</td>
+</tr>
+<tr>
+<td><code>GetAngularVelocity()</code> / <code>SetAngularVelocity(vector3)</code></td>
+<td>Angular velocity.</td>
+</tr>
+<tr>
+<td><code>GetMass()</code> / <code>SetMass(number)</code></td>
+<td>Mass in kg.</td>
+</tr>
+<tr>
+<td><code>SetGravityEnabled(bool)</code></td>
+<td>Turn gravity off for floating objects.</td>
+</tr>
+<tr>
+<td><code>SetLinearDamping(number)</code> / <code>SetAngularDamping(number)</code></td>
+<td>Drag.</td>
+</tr>
+<tr>
+<td><code>WakeUp()</code></td>
+<td>Wakes a sleeping body, e.g. after its support was removed.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="rigidbodycomponent">RigidbodyComponent</h4>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AddForce(vector3)</code> / <code>AddImpulse(vector3)</code></td>
+<td>Same as on the mesh component, for objects with a separate Rigidbody component.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="charactercontrollercomponent-player-style-movement">CharacterControllerComponent: player style movement</h4>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Move(displacement)</code></td>
+<td>Moves the capsule by <code>displacement</code> meters in the next physics update, sliding along walls and up steps. <strong>There is no built in gravity</strong> and the last call in a frame wins. Build the whole frame's movement (including gravity) and call <code>Move</code> once with <code>velocity * dt</code>.</td>
+</tr>
+<tr>
+<td><code>IsOnGround()</code> / <code>HitCeiling()</code></td>
+<td>Collision results of the last move.</td>
+</tr>
+<tr>
+<td><code>Teleport(position)</code></td>
+<td>Moves the capsule instantly, without collisions.</td>
+</tr>
+<tr>
+<td><code>SetPushStrength(number)</code></td>
+<td>How hard the character pushes dynamic objects it walks into.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="lightcomponent">LightComponent</h4>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SetColor(r, g, b)</code></td>
+<td>Color, 0 to 255 per channel.</td>
+</tr>
+<tr>
+<td><code>SetAttenuation(number)</code> / <code>GetAttenuation()</code></td>
+<td>Brightness of point lights. Intensity falls off with distance², higher reaches further.</td>
+</tr>
+<tr>
+<td><code>SetEnabled(bool)</code> / <code>IsEnabled()</code></td>
+<td>Turn the light on and off.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="audiosourcecomponent">AudioSourceComponent</h4>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Play()</code> / <code>Stop()</code> / <code>IsPlaying()</code></td>
+<td>Playback of the clip assigned in the editor.</td>
+</tr>
+<tr>
+<td><code>SetVolume(number)</code></td>
+<td>0 to 1.</td>
+</tr>
+<tr>
+<td><code>SetLooping(bool)</code></td>
+<td>Loop the clip.</td>
+</tr>
+</tbody>
+</table>
+<p>For one shot sounds you usually want <a href="#audio"><code>PlaySound</code></a> instead.</p>
+<h4 id="navmeshactorcomponent-ai-movement-on-the-navmesh">NavmeshActorComponent: AI movement on the navmesh</h4>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SetTarget(position)</code> / <code>HasTarget()</code> / <code>Stop()</code></td>
+<td>Walk to a position.</td>
+</tr>
+<tr>
+<td><code>GetDistanceToTarget()</code></td>
+<td>Remaining distance.</td>
+</tr>
+<tr>
+<td><code>SetMaxSpeed(number)</code> / <code>GetMaxSpeed()</code></td>
+<td>Walking speed.</td>
+</tr>
+<tr>
+<td><code>GetVelocity()</code></td>
+<td>Current velocity.</td>
+</tr>
+<tr>
+<td><code>SetLookTarget(position)</code> / <code>ClearLookTarget()</code></td>
+<td>Face a point instead of the walking direction (e.g. strafing while shooting).</td>
+</tr>
+<tr>
+<td><code>SetEnabled(bool)</code> / <code>IsEnabled()</code></td>
+<td>A disabled actor leaves the crowd and stops moving the object, e.g. on death.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="input">Input</h3>
+<p><code>Input</code> is a global object.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Input:GetKeyPressed(key)</code></td>
+<td><code>true</code> on the frame the key went down.</td>
+</tr>
+<tr>
+<td><code>Input:GetKeyHeld(key)</code></td>
+<td><code>true</code> while the key is down.</td>
+</tr>
+<tr>
+<td><code>Input:GetKeyReleased(key)</code></td>
+<td><code>true</code> on the frame the key went up.</td>
+</tr>
+<tr>
+<td><code>Input:GetMouseMovement()</code></td>
+<td>Mouse movement since the last frame as a <code>Vector2</code>.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Key names:</strong> a single letter or digit (<code>&quot;W&quot;</code>, <code>&quot;e&quot;</code>, <code>&quot;1&quot;</code>, case doesn't matter), or one of
+<code>&quot;space&quot;</code>, <code>&quot;shift&quot;</code>, <code>&quot;control&quot;</code>, <code>&quot;alt&quot;</code>, <code>&quot;tab&quot;</code>, <code>&quot;enter&quot;</code> (<code>&quot;return&quot;</code>), <code>&quot;escape&quot;</code>, <code>&quot;up&quot;</code>, <code>&quot;down&quot;</code>, <code>&quot;left&quot;</code>,
+<code>&quot;right&quot;</code>, <code>&quot;mouse1&quot;</code> (left button), <code>&quot;mouse2&quot;</code> (right), <code>&quot;mouse3&quot;</code> (middle). Any other name is an error.</p>
+<h3 id="physics">Physics</h3>
+<p>Physics queries only hit objects that have a physics actor, so they work while the simulation runs.</p>
+<pre class="hljs"><code><div><span class="hljs-keyword">local</span> hit = Raycast(origin, direction, maxDistance)
+<span class="hljs-keyword">if</span> hit.hasHit <span class="hljs-keyword">then</span>
+    Log(<span class="hljs-string">&quot;Hit &quot;</span> .. (hit.gameObject <span class="hljs-keyword">and</span> hit.gameObject:GetName() <span class="hljs-keyword">or</span> <span class="hljs-string">&quot;nothing&quot;</span>) .. <span class="hljs-string">&quot; at &quot;</span> .. <span class="hljs-built_in">tostring</span>(hit.position))
+<span class="hljs-keyword">end</span>
+</div></code></pre>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Returns</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Raycast(origin, direction, maxDistance)</code></td>
+<td>RaycastHit</td>
+<td>First hit along the ray. <code>direction</code> should be normalized.</td>
+</tr>
+<tr>
+<td><code>RaycastIgnore(origin, direction, maxDistance, object)</code></td>
+<td>RaycastHit</td>
+<td>Same, but ignores <code>object</code> and its hierarchy. Use it to shoot from inside the player.</td>
+</tr>
+<tr>
+<td><code>OverlapSphere(center, radius)</code></td>
+<td>table of GameObject</td>
+<td>Every physics object touching the sphere.</td>
+</tr>
+<tr>
+<td><code>CreateJoint(type, objectA, objectB, anchor, axis)</code></td>
+<td>bool</td>
+<td>Connects two objects with physics bodies (dynamic Mesh components). <code>type</code> is <code>&quot;Ball&quot;</code>, <code>&quot;Hinge&quot;</code> or <code>&quot;Fixed&quot;</code>. <code>objectA</code> can be <code>nil</code> to attach <code>objectB</code> to the world. Joints are removed when the game resets.</td>
+</tr>
+<tr>
+<td><code>CreateHingeJoint(objectA, objectB, anchor, axis, lowerDegrees, upperDegrees)</code></td>
+<td>bool</td>
+<td>A hinge with angle limits, e.g. a door.</td>
+</tr>
+</tbody>
+</table>
+<p><code>RaycastHit</code> fields: <code>hasHit</code>, <code>position</code>, <code>normal</code>, <code>distance</code> and <code>gameObject</code>, which can be <code>nil</code> when the hit actor has no object.</p>
+<h3 id="navigation">Navigation</h3>
+<p><code>Navigation</code> is a global object, all points are world positions.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Returns</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Navigation:HasNavMesh()</code></td>
+<td>bool</td>
+<td>Whether a navmesh was built for the scene.</td>
+</tr>
+<tr>
+<td><code>Navigation:GetRandomPointInRadius(center, radius)</code></td>
+<td>Vector3</td>
+<td>A random reachable point, handy for wandering.</td>
+</tr>
+<tr>
+<td><code>Navigation:GetClosestPoint(point)</code></td>
+<td>Vector3</td>
+<td>Snaps a point onto the navmesh.</td>
+</tr>
+<tr>
+<td><code>Navigation:IsPointOnNavMesh(point, tolerance)</code></td>
+<td>bool</td>
+<td>Whether the point is within <code>tolerance</code> of the navmesh.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="messages-and-globals">Messages and globals</h3>
+<p>Each script has its own Lua state, so scripts talk to each other through messages and shared globals.</p>
+<pre class="hljs"><code><div><span class="hljs-comment">-- Bullet.lua: damage whatever we hit</span>
+<span class="hljs-keyword">local</span> damageDealt = SendMessage(hit.gameObject, <span class="hljs-string">&quot;Damage&quot;</span>, <span class="hljs-number">25</span>, hit.position)
+
+<span class="hljs-comment">-- Enemy.lua</span>
+<span class="hljs-keyword">local</span> health = <span class="hljs-number">100</span>
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">OnMessage</span><span class="hljs-params">(name, value, vector, sender)</span></span>
+    <span class="hljs-keyword">if</span> name == <span class="hljs-string">&quot;Damage&quot;</span> <span class="hljs-keyword">then</span>
+        health = health - value
+        <span class="hljs-keyword">if</span> health &lt;= <span class="hljs-number">0</span> <span class="hljs-keyword">then</span> Destroy(This) <span class="hljs-keyword">end</span>
+        <span class="hljs-keyword">return</span> value     <span class="hljs-comment">-- tell the sender how much damage was taken</span>
+    <span class="hljs-keyword">end</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>
+<span class="hljs-keyword">end</span>
+</div></code></pre>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SendMessage(target, name [, value [, vector]])</code></td>
+<td>Calls <code>OnMessage(name, value, vector, sender)</code> on every script of <code>target</code>, where <code>sender</code> is your <code>This</code>. Returns the sum of the returned numbers, 0 if the target is dead or doesn't handle it.</td>
+</tr>
+<tr>
+<td><code>SetGlobal(name, number)</code> / <code>GetGlobal(name)</code> / <code>AddGlobal(name, delta)</code></td>
+<td>Numbers shared by every script. Unknown names read as 0. <code>AddGlobal</code> returns the new value.</td>
+</tr>
+<tr>
+<td><code>SetGlobalString(name, text)</code> / <code>GetGlobalString(name)</code></td>
+<td>Shared strings, unknown names read as <code>&quot;&quot;</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Globals are cleared when the simulation starts or restarts.</p>
+<h3 id="audio">Audio</h3>
+<p>Sounds are looked up by file name in the project, e.g. <code>&quot;explosion.wav&quot;</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PlaySound(name, position [, volume])</code></td>
+<td>3D sound at a world position.</td>
+</tr>
+<tr>
+<td><code>PlaySound2D(name [, volume])</code></td>
+<td>Plays without position, for UI and the player's own sounds.</td>
+</tr>
+</tbody>
+</table>
+<p>Volume goes up to 4, default 1. A clip can play up to 6 times at once, after that the oldest instance restarts.</p>
+<h3 id="drawing-and-hud">Drawing and HUD</h3>
+<p>Screen positions are in pixels from the top left corner. Draw calls only last for the current frame, so call them
+from <code>Update</code>. Colors are 0 to 1.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DrawText(text, x, y)</code> / <code>DrawText(text, vector2)</code></td>
+<td>White text.</td>
+</tr>
+<tr>
+<td><code>DrawTextEx(text, x, y, r, g, b, a, scale)</code></td>
+<td>Colored and scaled text. Scales snap to the closest prebaked font size (12 to 48 px, the default size is 16).</td>
+</tr>
+<tr>
+<td><code>GetTextWidth(text, scale)</code></td>
+<td>Width in pixels, use it for centering.</td>
+</tr>
+<tr>
+<td><code>DrawRect(x, y, w, h, r, g, b, a)</code></td>
+<td>Filled rectangle.</td>
+</tr>
+<tr>
+<td><code>DrawRectOutline(x, y, w, h, r, g, b, a, thickness)</code></td>
+<td>Rectangle outline.</td>
+</tr>
+<tr>
+<td><code>GetScreenSize()</code></td>
+<td>Viewport size as a <code>Vector2</code>.</td>
+</tr>
+<tr>
+<td><code>WorldToScreen(position)</code></td>
+<td><code>Vector3</code> with the screen position in <code>x</code>, <code>y</code>. <code>z</code> is <code>1</code> when on screen, <code>0.5</code> when off screen and <code>0</code> when behind the camera.</td>
+</tr>
+<tr>
+<td><code>DrawLine(start, end)</code> / <code>DrawLineColor(start, end, r, g, b)</code></td>
+<td>Debug lines in 3D.</td>
+</tr>
+<tr>
+<td><code>SetCameraFov(degrees)</code></td>
+<td>Field of view, 10 to 150. Reset to 90 when the game restarts.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="utilities">Utilities</h3>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GetTime()</code></td>
+<td>Seconds since the application started.</td>
+</tr>
+<tr>
+<td><code>Log(message)</code> / <code>LogError(message)</code></td>
+<td>Write to the editor log.</td>
+</tr>
+<tr>
+<td><code>SetCursorLocked(bool)</code></td>
+<td>Hide and lock the mouse to the window, for mouse look. Unlocked automatically when the game stops.</td>
+</tr>
+<tr>
+<td><code>RestartGame()</code></td>
+<td>Resets the scene to its starting state on the next frame.</td>
+</tr>
+<tr>
+<td><code>HasLaunchArgument(name)</code></td>
+<td>Whether the application was started with e.g. <code>-autotest</code>.</td>
+</tr>
+<tr>
+<td><code>QuitApplication()</code></td>
+<td>Closes the application.</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="recipes">Recipes</h2>
+<h3 id="first-person-controller">First person controller</h3>
+<pre class="hljs"><code><div><span class="hljs-comment">-- Needs a CharacterController component. &quot;Camera&quot; is an object with a Camera component, the game renders from it.</span>
+<span class="hljs-keyword">local</span> SPEED, JUMP, GRAVITY, SENSITIVITY = <span class="hljs-number">5.0</span>, <span class="hljs-number">5.5</span>, <span class="hljs-number">-18.0</span>, <span class="hljs-number">0.002</span>
+
+<span class="hljs-keyword">local</span> controller, camera
+<span class="hljs-keyword">local</span> yaw, pitch, verticalSpeed = <span class="hljs-number">0.0</span>, <span class="hljs-number">0.0</span>, <span class="hljs-number">0.0</span>
+
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Start</span><span class="hljs-params">()</span></span>
+    controller = This:GetCharacterControllerComponent()
+    camera = GetGameObjectWithName(<span class="hljs-string">&quot;Camera&quot;</span>)
+    SetCursorLocked(<span class="hljs-literal">true</span>)
+<span class="hljs-keyword">end</span>
+
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Update</span><span class="hljs-params">(dt)</span></span>
+    <span class="hljs-comment">-- Look</span>
+    <span class="hljs-keyword">local</span> mouse = Input:GetMouseMovement()
+    yaw = yaw + mouse.x * SENSITIVITY
+    pitch = <span class="hljs-built_in">math</span>.<span class="hljs-built_in">max</span>(<span class="hljs-number">-1.5</span>, <span class="hljs-built_in">math</span>.<span class="hljs-built_in">min</span>(<span class="hljs-number">1.5</span>, pitch + mouse.y * SENSITIVITY))
+    This:SetRotation(Vector3(<span class="hljs-number">0</span>, yaw, <span class="hljs-number">0</span>))
+
+    <span class="hljs-comment">-- Walk, flattened so looking up doesn&#x27;t slow you down</span>
+    <span class="hljs-keyword">local</span> front = This:GetFront()
+    <span class="hljs-keyword">local</span> right = -This:GetLeft()
+    <span class="hljs-keyword">local</span> move = Vector3()
+    <span class="hljs-keyword">if</span> Input:GetKeyHeld(<span class="hljs-string">&quot;W&quot;</span>) <span class="hljs-keyword">then</span> move = move + front <span class="hljs-keyword">end</span>
+    <span class="hljs-keyword">if</span> Input:GetKeyHeld(<span class="hljs-string">&quot;S&quot;</span>) <span class="hljs-keyword">then</span> move = move - front <span class="hljs-keyword">end</span>
+    <span class="hljs-keyword">if</span> Input:GetKeyHeld(<span class="hljs-string">&quot;D&quot;</span>) <span class="hljs-keyword">then</span> move = move + right <span class="hljs-keyword">end</span>
+    <span class="hljs-keyword">if</span> Input:GetKeyHeld(<span class="hljs-string">&quot;A&quot;</span>) <span class="hljs-keyword">then</span> move = move - right <span class="hljs-keyword">end</span>
+    <span class="hljs-keyword">if</span> move:Length() &gt; <span class="hljs-number">0</span> <span class="hljs-keyword">then</span> move = move:Normalize() * SPEED <span class="hljs-keyword">end</span>
+
+    <span class="hljs-comment">-- Gravity and jumping, the controller has no gravity of its own</span>
+    <span class="hljs-keyword">if</span> controller:IsOnGround() <span class="hljs-keyword">then</span>
+        verticalSpeed = Input:GetKeyPressed(<span class="hljs-string">&quot;space&quot;</span>) <span class="hljs-keyword">and</span> JUMP <span class="hljs-keyword">or</span> <span class="hljs-number">-1.0</span>
+    <span class="hljs-keyword">else</span>
+        verticalSpeed = verticalSpeed + GRAVITY * dt
+    <span class="hljs-keyword">end</span>
+    <span class="hljs-keyword">if</span> controller:HitCeiling() <span class="hljs-keyword">and</span> verticalSpeed &gt; <span class="hljs-number">0</span> <span class="hljs-keyword">then</span> verticalSpeed = <span class="hljs-number">0</span> <span class="hljs-keyword">end</span>
+
+    controller:Move(Vector3(move.x, verticalSpeed, move.z) * dt)
+
+    <span class="hljs-keyword">if</span> camera <span class="hljs-keyword">then</span>
+        camera:SetPosition(This:GetPosition() + Vector3(<span class="hljs-number">0</span>, <span class="hljs-number">0.7</span>, <span class="hljs-number">0</span>))
+        camera:SetRotation(Vector3(pitch, yaw, <span class="hljs-number">0</span>))
+    <span class="hljs-keyword">end</span>
+<span class="hljs-keyword">end</span>
+</div></code></pre>
+<h3 id="shooting-with-a-raycast">Shooting with a raycast</h3>
+<pre class="hljs"><code><div><span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Update</span><span class="hljs-params">(dt)</span></span>
+    <span class="hljs-keyword">if</span> Input:GetKeyPressed(<span class="hljs-string">&quot;mouse1&quot;</span>) <span class="hljs-keyword">then</span>
+        <span class="hljs-keyword">local</span> origin = camera:GetPosition()
+        <span class="hljs-keyword">local</span> direction = camera:GetFront()
+        <span class="hljs-keyword">local</span> hit = RaycastIgnore(origin, direction, <span class="hljs-number">200.0</span>, This)
+        <span class="hljs-keyword">if</span> hit.hasHit <span class="hljs-keyword">then</span>
+            DrawLineColor(origin, hit.position, <span class="hljs-number">1</span>, <span class="hljs-number">0.8</span>, <span class="hljs-number">0.2</span>)
+            <span class="hljs-keyword">if</span> hit.gameObject <span class="hljs-keyword">then</span>
+                SendMessage(hit.gameObject, <span class="hljs-string">&quot;Damage&quot;</span>, <span class="hljs-number">25</span>, hit.position)
+                <span class="hljs-keyword">local</span> mesh = hit.gameObject:GetMeshComponent()
+                <span class="hljs-keyword">if</span> mesh <span class="hljs-keyword">and</span> mesh:IsDynamic() <span class="hljs-keyword">then</span>
+                    mesh:AddImpulseAtPosition(direction * <span class="hljs-number">5.0</span>, hit.position)
+                <span class="hljs-keyword">end</span>
+            <span class="hljs-keyword">end</span>
+        <span class="hljs-keyword">end</span>
+        PlaySound2D(<span class="hljs-string">&quot;shot.wav&quot;</span>, <span class="hljs-number">0.6</span>)
+    <span class="hljs-keyword">end</span>
+<span class="hljs-keyword">end</span>
+</div></code></pre>
+<h3 id="spawning-and-cleaning-up">Spawning and cleaning up</h3>
+<pre class="hljs"><code><div><span class="hljs-keyword">local</span> spawned = {}
+
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Update</span><span class="hljs-params">(dt)</span></span>
+    <span class="hljs-keyword">if</span> Input:GetKeyPressed(<span class="hljs-string">&quot;E&quot;</span>) <span class="hljs-keyword">then</span>
+        <span class="hljs-keyword">local</span> position = This:GetPosition() + This:GetFront() * <span class="hljs-number">2.0</span>
+        <span class="hljs-keyword">local</span> crate = SpawnPrefabAt(<span class="hljs-string">&quot;Crate&quot;</span>, position, <span class="hljs-built_in">math</span>.<span class="hljs-built_in">random</span>() * <span class="hljs-built_in">math</span>.<span class="hljs-built_in">pi</span> * <span class="hljs-number">2</span>)
+        <span class="hljs-keyword">if</span> crate <span class="hljs-keyword">then</span> <span class="hljs-built_in">table</span>.<span class="hljs-built_in">insert</span>(spawned, crate) <span class="hljs-keyword">end</span>
+    <span class="hljs-keyword">end</span>
+
+    <span class="hljs-comment">-- Forget objects that were destroyed somewhere else</span>
+    <span class="hljs-keyword">for</span> i = #spawned, <span class="hljs-number">1</span>, <span class="hljs-number">-1</span> <span class="hljs-keyword">do</span>
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> IsAlive(spawned[i]) <span class="hljs-keyword">then</span> <span class="hljs-built_in">table</span>.<span class="hljs-built_in">remove</span>(spawned, i) <span class="hljs-keyword">end</span>
+    <span class="hljs-keyword">end</span>
+<span class="hljs-keyword">end</span>
+</div></code></pre>
+<h3 id="a-simple-hud">A simple HUD</h3>
+<pre class="hljs"><code><div><span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Update</span><span class="hljs-params">(dt)</span></span>
+    <span class="hljs-keyword">local</span> screen = GetScreenSize()
+
+    <span class="hljs-comment">-- Health bar</span>
+    <span class="hljs-keyword">local</span> health = GetGlobal(<span class="hljs-string">&quot;PlayerHealth&quot;</span>) / <span class="hljs-number">100.0</span>
+    DrawRect(<span class="hljs-number">20</span>, screen.y - <span class="hljs-number">40</span>, <span class="hljs-number">200</span>, <span class="hljs-number">16</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0.5</span>)
+    DrawRect(<span class="hljs-number">20</span>, screen.y - <span class="hljs-number">40</span>, <span class="hljs-number">200</span> * health, <span class="hljs-number">16</span>, <span class="hljs-number">0.85</span>, <span class="hljs-number">0.2</span>, <span class="hljs-number">0.2</span>, <span class="hljs-number">0.9</span>)
+    DrawRectOutline(<span class="hljs-number">20</span>, screen.y - <span class="hljs-number">40</span>, <span class="hljs-number">200</span>, <span class="hljs-number">16</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">0.6</span>, <span class="hljs-number">1</span>)
+
+    <span class="hljs-comment">-- Centered hint that fades out</span>
+    <span class="hljs-keyword">local</span> hint = GetGlobalString(<span class="hljs-string">&quot;Hint&quot;</span>)
+    <span class="hljs-keyword">local</span> age = GetTime() - GetGlobal(<span class="hljs-string">&quot;HintTime&quot;</span>)
+    <span class="hljs-keyword">if</span> hint ~= <span class="hljs-string">&quot;&quot;</span> <span class="hljs-keyword">and</span> age &lt; <span class="hljs-number">3.0</span> <span class="hljs-keyword">then</span>
+        <span class="hljs-keyword">local</span> width = GetTextWidth(hint, <span class="hljs-number">1.5</span>)
+        DrawTextEx(hint, (screen.x - width) * <span class="hljs-number">0.5</span>, screen.y * <span class="hljs-number">0.7</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1.0</span> - age / <span class="hljs-number">3.0</span>, <span class="hljs-number">1.5</span>)
+    <span class="hljs-keyword">end</span>
+
+    <span class="hljs-comment">-- Name tag above an object</span>
+    <span class="hljs-keyword">local</span> target = GetGameObjectWithName(<span class="hljs-string">&quot;Terminal&quot;</span>)
+    <span class="hljs-keyword">if</span> target <span class="hljs-keyword">then</span>
+        <span class="hljs-keyword">local</span> p = WorldToScreen(target:GetPosition() + Vector3(<span class="hljs-number">0</span>, <span class="hljs-number">1.5</span>, <span class="hljs-number">0</span>))
+        <span class="hljs-keyword">if</span> p.z == <span class="hljs-number">1</span> <span class="hljs-keyword">then</span> DrawText(<span class="hljs-string">&quot;Terminal&quot;</span>, p.x - <span class="hljs-number">25</span>, p.y) <span class="hljs-keyword">end</span>
+    <span class="hljs-keyword">end</span>
+<span class="hljs-keyword">end</span>
+</div></code></pre>
+<h3 id="wandering-ai">Wandering AI</h3>
+<pre class="hljs"><code><div><span class="hljs-comment">-- Needs a NavmeshActor component</span>
+<span class="hljs-keyword">local</span> agent
+<span class="hljs-keyword">local</span> nextWanderTime = <span class="hljs-number">0</span>
+
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Start</span><span class="hljs-params">()</span></span>
+    agent = This:GetNavmeshActorComponent()
+    agent:SetMaxSpeed(<span class="hljs-number">2.0</span>)
+<span class="hljs-keyword">end</span>
+
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">Update</span><span class="hljs-params">(dt)</span></span>
+    <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> Navigation:HasNavMesh() <span class="hljs-keyword">then</span> <span class="hljs-keyword">return</span> <span class="hljs-keyword">end</span>
+
+    <span class="hljs-keyword">local</span> player = GetGameObjectWithName(<span class="hljs-string">&quot;Player&quot;</span>)
+    <span class="hljs-keyword">if</span> player <span class="hljs-keyword">and</span> player:GetPosition():Distance(This:GetPosition()) &lt; <span class="hljs-number">10</span> <span class="hljs-keyword">then</span>
+        agent:SetMaxSpeed(<span class="hljs-number">4.0</span>)
+        agent:SetTarget(player:GetPosition())
+    <span class="hljs-keyword">elseif</span> GetTime() &gt; nextWanderTime <span class="hljs-keyword">or</span> <span class="hljs-keyword">not</span> agent:HasTarget() <span class="hljs-keyword">then</span>
+        agent:SetMaxSpeed(<span class="hljs-number">2.0</span>)
+        agent:SetTarget(Navigation:GetRandomPointInRadius(This:GetPosition(), <span class="hljs-number">15.0</span>))
+        nextWanderTime = GetTime() + <span class="hljs-number">5.0</span>
+    <span class="hljs-keyword">end</span>
+<span class="hljs-keyword">end</span>
+</div></code></pre>
+<h3 id="reacting-to-impacts">Reacting to impacts</h3>
+<pre class="hljs"><code><div><span class="hljs-comment">-- Breakable crate: breaks when hit hard enough</span>
+<span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">OnContact</span><span class="hljs-params">(other, impulse, position)</span></span>
+    <span class="hljs-keyword">if</span> impulse &gt; <span class="hljs-number">40</span> <span class="hljs-keyword">then</span>
+        PlaySound(<span class="hljs-string">&quot;crate_break.wav&quot;</span>, position)
+        <span class="hljs-keyword">for</span> i = <span class="hljs-number">1</span>, <span class="hljs-number">4</span> <span class="hljs-keyword">do</span>
+            SpawnPrefabAt(<span class="hljs-string">&quot;Debris&quot;</span>, position + Vector3(<span class="hljs-built_in">math</span>.<span class="hljs-built_in">random</span>() - <span class="hljs-number">0.5</span>, <span class="hljs-number">0.3</span>, <span class="hljs-built_in">math</span>.<span class="hljs-built_in">random</span>() - <span class="hljs-number">0.5</span>))
+        <span class="hljs-keyword">end</span>
+        Destroy(This)
+    <span class="hljs-keyword">end</span>
+<span class="hljs-keyword">end</span>
+</div></code></pre>
+<p>The <code>FPS game</code> project next to the engine has complete, larger examples: <code>Player.lua</code> (controller, weapons, carrying
+objects), <code>Enemy.lua</code> (perception, navmesh AI, combat) and <code>GameDirector.lua</code> (mission flow and HUD).</p>
+<hr>
+<h2 id="gotchas">Gotchas</h2>
+<ul>
+<li><strong>Vectors are shared by reference.</strong> <code>local a = b</code> makes <code>a</code> and <code>b</code> the same vector, so <code>a.x = 5</code> also changes <code>b</code>.
+Use <code>b:Copy()</code> when you want to change a vector independently. Math operators (<code>a + b</code>, <code>a * 2</code>) always return
+new vectors, so they're safe.</li>
+<li><strong><code>Normalize()</code> returns a new vector</strong>, write <code>dir = dir:Normalize()</code>.</li>
+<li><strong>Character controllers have no gravity.</strong> See the <a href="#first-person-controller">controller recipe</a>, and multiply by <code>dt</code>
+because <code>Move</code> takes a distance, not a velocity.</li>
+<li><strong>Objects can disappear.</strong> Anything you stored may be destroyed by another script. Check <code>IsAlive(object)</code> before
+using objects you kept between frames. <code>Destroy</code> happens at the end of the frame.</li>
+<li><strong><code>GetTransform()</code> returns a copy.</strong> Change it, then call <code>SetTransform</code>.</li>
+<li><strong>Radians everywhere.</strong> <code>SetRotation(Vector3(0, math.rad(90), 0))</code> turns an object 90 degrees.</li>
+<li><strong>Raycasts only hit physics objects</strong>, and only while the simulation runs.</li>
+<li><strong>Unknown key names are errors.</strong> Use the <a href="#input">names listed above</a>, F keys are not mapped yet.</li>
+<li><strong>Lua 5.1.</strong> Use <code>math.floor(a / b)</code> instead of <code>a // b</code>, and <code>unpack</code> instead of <code>table.unpack</code>.</li>
+</ul>
+
+</body>
+</html>

@@ -27,12 +27,30 @@ Scene::Scene()
 	m_lightingSettings.NearDepth = 18.0f;
 	m_lightingSettings.FarDepth = 524.0f;
 	m_lightingSettings.CameraDistance = 335.0f;
+	m_lightingSettings.ShadowDistance = 200.0f;
+	m_lightingSettings.ShadowCascadeSplit = 0.8f;
 	m_lightingSettings.gamma = 2.2f;
 
 
-	m_lightingSettings.SSAOIntensity = 2.5f;
-	m_lightingSettings.SSAORadius = 1.5f;
-	m_lightingSettings.SSAOBias = 0.082f;
+	// SSAO never ran before, these are tuned for the working pass. Radius and bias are in world units
+	m_lightingSettings.SSAOIntensity = 2.0f;
+	m_lightingSettings.SSAORadius = 1.0f;
+	m_lightingSettings.SSAOBias = 0.02f;
+
+	m_lightingSettings.SSRIntensity = 1.0f;
+	m_lightingSettings.SSRMaxDistance = 40.0f;
+	m_lightingSettings.SSRThickness = 0.3f;
+
+	m_lightingSettings.ExposureEV = 0.0f;
+	m_lightingSettings.EditorExposureEV = 0.0f;
+	m_lightingSettings.BloomIntensity = 0.05f;
+	m_lightingSettings.BloomThreshold = 0.0f;
+	m_lightingSettings.Tonemapper = 0;
+	m_lightingSettings.LookPreset = 0;
+	m_lightingSettings.LookOffset = Math::Vector4(0.0f, 0.0f, 0.0f, 0.0f);
+	m_lightingSettings.LookSlope = Math::Vector4(1.0f, 1.0f, 1.0f, 0.0f);
+	m_lightingSettings.LookPower = Math::Vector4(1.0f, 1.0f, 1.0f, 0.0f);
+	m_lightingSettings.LookSaturation = 1.0f;
 }
 
 void Scene::LoadSceneSkybox()

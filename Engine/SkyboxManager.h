@@ -86,7 +86,7 @@ private:
 	struct PixelConstantBuffer
 	{
 		Math::Vector4 skyboxColor; // w = use color as skybox
-		Math::Vector4 data; 
+		Math::Vector4 data; // x = time, y = roughness (specular prefilter), z = frames since the sun changed, w = sun intensity
 	};
 	static_assert((sizeof(PixelConstantBuffer) % 16) == 0, "Constant Buffer size must be 16-byte aligned");
 	PixelConstantBuffer m_pixelConstantBuffer;

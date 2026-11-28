@@ -131,6 +131,64 @@ void WindowsManager::CreateWindowsLoop(const std::function<void()>& functionBody
     }
 }
 
+bool WindowsManager::HandleInputMessage(UINT uMsg, WPARAM wParam)
+{
+    switch (uMsg)
+    {
+    case WM_SYSKEYDOWN:
+        InputManager::GetInstance()->RegisterInput(static_cast<InputId>(wParam), InputManager::KeyState::Pressed);
+        return true;
+    case WM_SYSKEYUP:
+        InputManager::GetInstance()->RegisterInput(static_cast<InputId>(wParam), InputManager::KeyState::Released);
+        return true;
+    case WM_KEYDOWN:
+        InputManager::GetInstance()->RegisterInput(static_cast<InputId>(wParam), InputManager::KeyState::Pressed);
+        return true;
+    case WM_KEYUP:
+        InputManager::GetInstance()->RegisterInput(static_cast<InputId>(wParam), InputManager::KeyState::Released);
+        return true;
+    case WM_LBUTTONDOWN:
+        InputManager::GetInstance()->RegisterInput(InputId::Mouse1, InputManager::KeyState::Pressed);
+        return true;    
+    case WM_LBUTTONDBLCLK:
+        InputManager::GetInstance()->RegisterInput(InputId::Mouse1, InputManager::KeyState::Pressed);
+        return true;
+    case WM_LBUTTONUP:
+        InputManager::GetInstance()->RegisterInput(InputId::Mouse1, InputManager::KeyState::Released);
+        return true;
+    case WM_RBUTTONDOWN:
+        InputManager::GetInstance()->RegisterInput(InputId::Mouse2, InputManager::KeyState::Pressed);
+        return true;    
+    case WM_RBUTTONDBLCLK:
+        InputManager::GetInstance()->RegisterInput(InputId::Mouse2, InputManager::KeyState::Pressed);
+        return true;
+    case WM_RBUTTONUP:
+        InputManager::GetInstance()->RegisterInput(InputId::Mouse2, InputManager::KeyState::Released);
+        return true;
+    case WM_MBUTTONDOWN:
+        InputManager::GetInstance()->RegisterInput(InputId::Mouse3, InputManager::KeyState::Pressed);
+        return true;    
+    case WM_MBUTTONDBLCLK:
+        InputManager::GetInstance()->RegisterInput(InputId::Mouse3, InputManager::KeyState::Pressed);
+        return true;
+    case WM_MBUTTONUP:
+        InputManager::GetInstance()->RegisterInput(InputId::Mouse3, InputManager::KeyState::Released);
+        return true;
+    case WM_MOUSEWHEEL:
+        InputManager::GetInstance()->RegisterMouseWheel(GET_WHEEL_DELTA_WPARAM(wParam) / static_cast<float>(WHEEL_DELTA));
+        return true;
+    case WM_KILLFOCUS:
+    case WM_SYSCOMMAND:
+    case SC_MOUSEMENU:
+    case WM_INITMENUPOPUP:
+    case WM_INITMENU:
+        InputManager::GetInstance()->ClearInputs();
+        return false;
+    default:
+        return false;
+    }
+}
+
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 LRESULT CALLBACK WindowsManager::StaticWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -138,6 +196,10 @@ LRESULT CALLBACK WindowsManager::StaticWindowProc(HWND hWnd, UINT uMsg, WPARAM w
 
     if (ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam))
         return true;
+    if (HandleInputMessage(uMsg, wParam))
+    {
+        return DefWindowProc(hWnd, uMsg, wParam, lParam);
+    }
     switch (uMsg)
     {
     case WM_CLOSE:
@@ -152,45 +214,6 @@ LRESULT CALLBACK WindowsManager::StaticWindowProc(HWND hWnd, UINT uMsg, WPARAM w
         UnregisterClass(WindowClassName, WindowsManager::gInstance);
         return 0;
     }
-    case WM_SYSKEYDOWN:
-        InputManager::GetInstance()->RegisterInput(static_cast<InputId>(wParam), InputManager::KeyState::Pressed);
-        break;
-    case WM_SYSKEYUP:
-        InputManager::GetInstance()->RegisterInput(static_cast<InputId>(wParam), InputManager::KeyState::Released);
-        break;
-    case WM_KEYDOWN:
-        InputManager::GetInstance()->RegisterInput(static_cast<InputId>(wParam), InputManager::KeyState::Pressed);
-        break;
-    case WM_KEYUP:
-        InputManager::GetInstance()->RegisterInput(static_cast<InputId>(wParam), InputManager::KeyState::Released);
-        break;
-    case WM_LBUTTONDOWN:
-        InputManager::GetInstance()->RegisterInput(InputId::Mouse1, InputManager::KeyState::Pressed);
-        break;    
-    case WM_LBUTTONDBLCLK:
-        InputManager::GetInstance()->RegisterInput(InputId::Mouse1, InputManager::KeyState::Pressed);
-        break;
-    case WM_LBUTTONUP:
-        InputManager::GetInstance()->RegisterInput(InputId::Mouse1, InputManager::KeyState::Released);
-        break;
-    case WM_RBUTTONDOWN:
-        InputManager::GetInstance()->RegisterInput(InputId::Mouse2, InputManager::KeyState::Pressed);
-        break;    
-    case WM_RBUTTONDBLCLK:
-        InputManager::GetInstance()->RegisterInput(InputId::Mouse2, InputManager::KeyState::Pressed);
-        break;
-    case WM_RBUTTONUP:
-        InputManager::GetInstance()->RegisterInput(InputId::Mouse2, InputManager::KeyState::Released);
-        break;
-    case WM_MBUTTONDOWN:
-        InputManager::GetInstance()->RegisterInput(InputId::Mouse3, InputManager::KeyState::Pressed);
-        break;    
-    case WM_MBUTTONDBLCLK:
-        InputManager::GetInstance()->RegisterInput(InputId::Mouse3, InputManager::KeyState::Pressed);
-        break;
-    case WM_MBUTTONUP:
-        InputManager::GetInstance()->RegisterInput(InputId::Mouse3, InputManager::KeyState::Released);
-        break;
     case WM_INPUT:
     {
         UINT dwSize = sizeof(RAWINPUT);
@@ -200,23 +223,35 @@ LRESULT CALLBACK WindowsManager::StaticWindowProc(HWND hWnd, UINT uMsg, WPARAM w
 
         RAWINPUT* raw = (RAWINPUT*)lpb;
 
-        if (raw->header.dwType == RIM_TYPEMOUSE)
+        // Raw input is registered with RIDEV_INPUTSINK, ignore mouse movement while another window has focus
+        if (raw->header.dwType == RIM_TYPEMOUSE && GetForegroundWindow() == hWnd)
         {
-            int xPosRelative = raw->data.mouse.lLastX;
-            int yPosRelative = raw->data.mouse.lLastY;
-            InputManager::GetInstance()->RegisterMousePosition(Math::Vector2((float)xPosRelative, (float)yPosRelative));
+            float xPosRelative = static_cast<float>(raw->data.mouse.lLastX);
+            float yPosRelative = static_cast<float>(raw->data.mouse.lLastY);
 
+            // Remote desktop, tablets and virtual machines report absolute positions (0..65535), convert them to deltas
+            if (raw->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)
+            {
+                static bool hasLastAbsolute = false;
+                static LONG lastAbsoluteX = 0;
+                static LONG lastAbsoluteY = 0;
+                const bool virtualDesktop = (raw->data.mouse.usFlags & MOUSE_VIRTUAL_DESKTOP) != 0;
+                const float width = static_cast<float>(GetSystemMetrics(virtualDesktop ? SM_CXVIRTUALSCREEN : SM_CXSCREEN));
+                const float height = static_cast<float>(GetSystemMetrics(virtualDesktop ? SM_CYVIRTUALSCREEN : SM_CYSCREEN));
+                const LONG x = raw->data.mouse.lLastX;
+                const LONG y = raw->data.mouse.lLastY;
+                xPosRelative = hasLastAbsolute ? (x - lastAbsoluteX) * width / 65535.0f : 0.0f;
+                yPosRelative = hasLastAbsolute ? (y - lastAbsoluteY) * height / 65535.0f : 0.0f;
+                lastAbsoluteX = x;
+                lastAbsoluteY = y;
+                hasLastAbsolute = true;
+            }
+
+            InputManager::GetInstance()->RegisterMousePosition(Math::Vector2(xPosRelative, yPosRelative));
         }
         break;
     }
     break;
-    case WM_KILLFOCUS:
-    case WM_SYSCOMMAND:
-    case SC_MOUSEMENU:
-    case WM_INITMENUPOPUP:
-    case WM_INITMENU:
-        InputManager::GetInstance()->ClearInputs();
-        break;
     case WM_DESTROY:
     {
 
@@ -253,9 +288,11 @@ LRESULT CALLBACK WindowsManager::StaticWindowProc(HWND hWnd, UINT uMsg, WPARAM w
 
         RenderManager::GetInstance()->OnWindowResize(Math::Vector2(static_cast<float>(width), static_cast<float>(height)));
 #ifdef EDITOR
-        if (Editor::GetInstance()->IsStarted())
+        if (Editor::GetInstance()->IsGameFullscreen())
         {
-            RenderManager::GetInstance()->OnViewportResize(Math::Vector2(0.0f,0.0f), Math::Vector2(static_cast<float>(width), static_cast<float>(height)));
+            // ImGui positions are desktop coordinates in the editor, the viewport covers the main window
+            const ImVec2 windowPosition = ImGui::GetMainViewport()->Pos;
+            RenderManager::GetInstance()->OnViewportResize(Math::Vector2(windowPosition.x, windowPosition.y), Math::Vector2(static_cast<float>(width), static_cast<float>(height)));
         }
 #endif // EDITOR
 

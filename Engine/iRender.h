@@ -105,9 +105,24 @@ namespace Render
 
 	void	DrawInstance(std::shared_ptr<Mesh> mesh, std::shared_ptr<IMaterial> material, const Math::Matrix& matrix);
 	void	DrawText2D(const std::string& text, const Math::Vector2& position);
-	void	DrawText2D(const std::string& text, const Math::Vector2& position);
 	void	DrawLine(const Math::Vector3& start, const Math::Vector3& end, const Math::Vector4& color = Math::Vector4(1,1,1,1));
+	// Not hidden by geometry, for selection outlines and handles
+	void	DrawLineOnTop(const Math::Vector3& start, const Math::Vector3& end, const Math::Vector4& color = Math::Vector4(1,1,1,1));
+	// Depth tested lines from pairs of points (start, end, start, end...), cheaper than DrawLine for thousands
+	void	DrawLines(const Math::Vector3* points, size_t pointCount, const Math::Vector4& color);
+	// See through, two sided, depth tested triangles from corners in threes, for debug areas (the navmesh)
+	void	DrawTriangles(const Math::Vector3* points, size_t pointCount, const Math::Vector4& color);
 	void	DrawGuizmo(const Math::Vector3& position, std::shared_ptr<Texture> texture, const Math::Vector4& color = Math::Vector4(1, 1, 1, 1));
+
+	// Wireframe shapes built from lines, axes are expected to be normalized
+	void	DrawWireCircle(const Math::Vector3& center, const Math::Vector3& axisA, const Math::Vector3& axisB, float radius, const Math::Vector4& color = Math::Vector4(1, 1, 1, 1));
+	void	DrawWireSphere(const Math::Vector3& center, float radius, const Math::Vector4& color = Math::Vector4(1, 1, 1, 1));
+	void	DrawWireBox(const Math::Vector3& center, const Math::Vector3& axisX, const Math::Vector3& axisY, const Math::Vector3& axisZ, const Math::Vector3& halfExtents, const Math::Vector4& color = Math::Vector4(1, 1, 1, 1), bool onTop = false);
+	// Upright shapes, height is the length of the straight part
+	void	DrawWireCapsule(const Math::Vector3& center, float radius, float height, const Math::Vector4& color = Math::Vector4(1, 1, 1, 1));
+	void	DrawWireCylinder(const Math::Vector3& center, float radius, float height, const Math::Vector4& color = Math::Vector4(1, 1, 1, 1));
+	void	DrawArrow(const Math::Vector3& start, const Math::Vector3& end, const Math::Vector4& color = Math::Vector4(1, 1, 1, 1));
+	void	DrawWireFrustum(const Math::Matrix& matrix, float fovRadians, float aspectRatio, float nearDistance, float farDistance, const Math::Vector4& color = Math::Vector4(1, 1, 1, 1));
 	void	DrawLight(const Light* light);
 
 	void CreateTexture(const void* textureData, Math::Vector2i size, Microsoft::WRL::ComPtr<ID3D11Texture2D>& texture, int format);

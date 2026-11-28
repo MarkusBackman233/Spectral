@@ -8,9 +8,10 @@
 
 AudioSourceComponent::AudioSourceComponent(GameObject* owner)
 	: Component(owner)
-	, m_audioSource(nullptr)
-	, m_currentSample(0)
 	, m_isPlaying(false)
+	, m_restartRequested(false)
+	, m_playPosition(0.0)
+	, m_audioSource(nullptr)
 {
 	CreateAudioResources();
 }
@@ -18,17 +19,44 @@ AudioSourceComponent::AudioSourceComponent(GameObject* owner)
 
 AudioSourceComponent::AudioSourceComponent(GameObject* owner, AudioSourceComponent* audioSourceComponent)
 	: Component(owner)
-	, m_currentSample(0)
 	, m_isPlaying(false)
+	, m_restartRequested(false)
+	, m_playPosition(0.0)
 {
 	SetAudioSource(audioSourceComponent->GetAudioSource());
 	m_settings = audioSourceComponent->GetSettings();
+	m_initialSettings = m_settings;
 	CreateAudioResources();
+}
+
+AudioSourceComponent::~AudioSourceComponent()
+{
+	iplDirectEffectRelease(&dirEffectMono);
+	iplBinauralEffectRelease(&biEffect);
 }
 
 void AudioSourceComponent::Update(float deltaTime)
 {
+	UpdatePlaybackPosition();
+}
 
+void AudioSourceComponent::UpdatePlaybackPosition()
+{
+	const Math::Vector3 position = m_owner->GetWorldMatrix().GetPosition();
+	std::lock_guard lock(m_stateMutex);
+	m_playbackPosition = position;
+}
+
+Math::Vector3 AudioSourceComponent::GetPlaybackPosition()
+{
+	std::lock_guard lock(m_stateMutex);
+	return m_playbackPosition;
+}
+
+void AudioSourceComponent::SetSettings(const AudioSource::Settings& settings)
+{
+	std::lock_guard lock(m_stateMutex);
+	m_settings = settings;
 }
 
 void AudioSourceComponent::SetAudioSource(std::shared_ptr<AudioSource> audioSource)
@@ -41,75 +69,43 @@ void AudioSourceComponent::CreateAudioResources()
 
 	auto audioSettings = AudioManager::GetInstance()->GetAudioSettings();
 
-	{
-		IPLPanningEffectSettings effectSettings{};
-		effectSettings.speakerLayout.type = IPL_SPEAKERLAYOUTTYPE_STEREO;
-		iplPanningEffectCreate(AudioManager::GetInstance()->GetContext(), &audioSettings, &effectSettings, &surroundEffect);
-	}
+	// Spatialized sounds are mixed down to mono, so only mono effects are needed
 	{
 		IPLDirectEffectSettings effectSettings{ 1 };
 		iplDirectEffectCreate(AudioManager::GetInstance()->GetContext(), &audioSettings, &effectSettings, &dirEffectMono);
-	}
-	{
-		IPLDirectEffectSettings effectSettings{ 2 };
-		iplDirectEffectCreate(AudioManager::GetInstance()->GetContext(), &audioSettings, &effectSettings, &dirEffectStereo);
 	}
 	{
 		IPLBinauralEffectSettings effectSettings{};
 		effectSettings.hrtf = AudioManager::GetInstance()->GetHRTF();
 		iplBinauralEffectCreate(AudioManager::GetInstance()->GetContext(), &audioSettings, &effectSettings, &biEffect);
 	}
-	//{
-	//	IPLSourceSettings sourceSettings{};
-	//	sourceSettings.flags = IPL_SIMULATIONFLAGS_DIRECT; // this enables occlusion/transmission simulator for this source
-	//	iplSourceCreate(AudioManager::GetInstance()->GetSimulator(), &sourceSettings, &source);
-	//	iplSourceAdd(source, AudioManager::GetInstance()->GetSimulator());
-	//	iplSimulatorCommit(AudioManager::GetInstance()->GetSimulator());
-	//}
-}
-
-int AudioSourceComponent::IncrementCurrentSample(int frameSize)
-{
-	m_currentSample += frameSize;
-
-	if (GetSamplesLeft() <= 416)
-	{
-		m_currentSample = 0;
-		if (m_settings.Looping == false)
-		{
-			m_isPlaying = false;
-		}
-	}
-
-	return m_currentSample;
-}
-
-int AudioSourceComponent::GetCurrentSample()
-{
-	return m_currentSample;
 }
 
 void AudioSourceComponent::Render()
 {
-
-#ifdef EDITOR
-	if (!Editor::GetInstance()->IsStarted())
-	{
-		static auto texture = ResourceManager::GetInstance()->GetResource<Texture>("Audio.png");
-		Render::DrawGuizmo(m_owner->GetWorldMatrix().GetPosition(), texture);
-	}
-#endif // EDITOR
 }
 
 void AudioSourceComponent::Start()
 {
-	m_currentSample = 0;
-	m_isPlaying = m_settings.PlayOnStart;
+	m_initialSettings = m_settings;
+	UpdatePlaybackPosition();
+	m_playPosition = 0.0;
+	m_restartRequested = true;
+	m_isPlaying = m_settings.PlayOnStart && m_audioSource != nullptr;
 }
 
 void AudioSourceComponent::Reset()
 {
 	m_isPlaying = false;
+	SetSettings(m_initialSettings);
+}
+
+void AudioSourceComponent::OnActiveChanged(bool active)
+{
+	if (!active)
+	{
+		StopAudio();
+	}
 }
 
 
@@ -169,14 +165,8 @@ std::shared_ptr<AudioSource> AudioSourceComponent::GetAudioSource()
 
 AudioSource::Settings AudioSourceComponent::GetSettings()
 {
+	std::lock_guard lock(m_stateMutex);
 	return m_settings;
-}
-
-
-
-int AudioSourceComponent::GetSamplesLeft()
-{
-	return std::max(static_cast<int>(m_audioSource->GetAudioFile().samples[0].size()) - m_currentSample , 0);
 }
 
 bool AudioSourceComponent::IsPlaying() const
@@ -186,11 +176,60 @@ bool AudioSourceComponent::IsPlaying() const
 
 void AudioSourceComponent::PlayAudio()
 {
-	m_currentSample = 0;
+	if (m_audioSource == nullptr)
+	{
+		return;
+	}
+	UpdatePlaybackPosition();
+	m_isPlaying = false;
+	m_playPosition = 0.0;
+	m_restartRequested = true;
 	m_isPlaying = true;
 }
 
+void AudioSourceComponent::StopAudio()
+{
+	m_isPlaying = false;
+	m_playPosition = 0.0;
+}
+
+void AudioSourceComponent::SetVolume(float volume)
+{
+	std::lock_guard lock(m_stateMutex);
+	m_settings.Volume = std::clamp(volume, 0.0f, 4.0f);
+}
+
+void AudioSourceComponent::SetLooping(bool looping)
+{
+	std::lock_guard lock(m_stateMutex);
+	m_settings.Looping = looping;
+}
+
+void AudioSourceComponent::SetLocalize(bool localize)
+{
+	std::lock_guard lock(m_stateMutex);
+	m_settings.Localize = localize;
+}
+
+void AudioSourceComponent::SetDistance(float minDistance, float maxDistance)
+{
+	std::lock_guard lock(m_stateMutex);
+	m_settings.MinDistance = std::max(minDistance, 0.0f);
+	m_settings.MaxDistance = std::max(maxDistance, m_settings.MinDistance + 0.01f);
+}
+
 #ifdef EDITOR
+void AudioSourceComponent::DrawGizmos(bool selected)
+{
+	if (!selected || !m_settings.Localize)
+	{
+		return;
+	}
+	const Math::Vector3 position = m_owner->GetWorldMatrix().GetPosition();
+	Render::DrawWireSphere(position, m_settings.MinDistance, Math::Vector4(0.95f, 0.65f, 0.3f, 1.0f));
+	Render::DrawWireSphere(position, m_settings.MaxDistance, Math::Vector4(0.95f, 0.65f, 0.3f, 0.4f));
+}
+
 void AudioSourceComponent::ComponentEditor()
 {
 	ImGui::DragFloat("Volume",		&m_settings.Volume,0.01f,0.0f,1.0f);
@@ -221,13 +260,5 @@ void AudioSourceComponent::ComponentEditor()
 	{
 		ImGui::Text("Null");
 	}
-}
-void AudioSourceComponent::DisplayComponentIcon()
-{
-	static auto texture = ResourceManager::GetInstance()->GetResource<Texture>("Audio.png");
-	Render::DrawGuizmo(m_owner->GetWorldMatrix().GetPosition(), texture);
-	//auto color = GetLight()->Color.GetNormalizedColor();
-	ImGui::SameLine();
-	ImGui::Image(texture->GetResourceView().Get(), ImVec2(15, 15), ImVec2(0, 0), ImVec2(1, 1));
 }
 #endif

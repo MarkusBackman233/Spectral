@@ -58,7 +58,10 @@ float3 ImportanceSampleGGX(float2 Xi, float3 N, float roughness)
 	
     float phi = 2.0 * PI * Xi.x;
     float cosTheta = sqrt((1.0 - Xi.y) / (1.0 + (a * a - 1.0) * Xi.y));
-    float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
+    // At roughness 0 cosTheta is (1 - y) / (1 - y), which can round to just above 1. The sqrt of the slightly
+    // negative 1 - cos^2 was NaN, and the NaN stayed in the map for good (see the accumulation at the end of main)
+    cosTheta = min(cosTheta, 1.0);
+    float sinTheta = sqrt(max(1.0 - cosTheta * cosTheta, 0.0));
 	
 	// from spherical coordinates to cartesian coordinates - halfway floattor
     float3 H;
@@ -122,7 +125,10 @@ float3 ImportanceSampleGGX_Randomized(float2 Xi, float3 N, float roughness, floa
 
     float phi = 2.0 * PI * Xi.x;
     float cosTheta = sqrt((1.0 - Xi.y) / (1.0 + (a * a - 1.0) * Xi.y));
-    float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
+    // At roughness 0 cosTheta is (1 - y) / (1 - y), which can round to just above 1. The sqrt of the slightly
+    // negative 1 - cos^2 was NaN, and the NaN stayed in the map for good (see the accumulation at the end of main)
+    cosTheta = min(cosTheta, 1.0);
+    float sinTheta = sqrt(max(1.0 - cosTheta * cosTheta, 0.0));
 
     float3 H;
     H.x = cos(phi) * sinTheta;
@@ -190,7 +196,10 @@ float4 main(PS_INPUT input) : SV_TARGET
     
     
     
-    prefilteredColor = prefilteredColor / totalWeight;
+    prefilteredColor = prefilteredColor / max(totalWeight, 0.0001);
 
-    return float4(prefilteredColor, 0.025);
+    // The map is accumulated over frames with alpha blending, one NaN or infinity would stay in a texel forever.
+    // Alpha 0 leaves the texel as it is for this frame instead
+    const bool invalid = any(isnan(prefilteredColor)) || any(isinf(prefilteredColor));
+    return invalid ? float4(0.0, 0.0, 0.0, 0.0) : float4(prefilteredColor, 0.025);
 }

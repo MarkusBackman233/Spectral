@@ -71,6 +71,7 @@ void SkyboxManager::CreateResources(ID3D11DeviceContext* context, ID3D11Device* 
 
 
     m_pixelConstantBuffer.skyboxColor = Math::Vector4(0.6f, 0.6f, 0.6f, 1.0f);
+    m_pixelConstantBuffer.data = Math::Vector4(0.0f, 0.0f, 0.0f, 1.0f);
     Render::CreateConstantBuffer(device, sizeof(VertexConstantBuffer), m_pVertexConstantBufferData);
     Render::CreateConstantBuffer(device, sizeof(PixelConstantBuffer), m_pPixelConstantBufferData);
     Render::CreatePixelShader(device, "Skybox_PS.cso", &m_skyboxPixelShader);
@@ -145,15 +146,19 @@ void SkyboxManager::RenderCubeMap(ID3D11DeviceContext* context, ID3D11Device* de
         if (auto* sun = scene.GetSun())
         {
     
-            if (m_pixelConstantBuffer.skyboxColor.x != sun->Direction.x || m_pixelConstantBuffer.skyboxColor.y != sun->Direction.y || m_pixelConstantBuffer.skyboxColor.z != sun->Direction.z)
+            // The sky's brightness follows the sun's intensity, so the sky to sun ratio stays physical
+            const float sunIntensity = sun->Attenuation;
+            if (m_pixelConstantBuffer.skyboxColor.x != sun->Direction.x || m_pixelConstantBuffer.skyboxColor.y != sun->Direction.y || m_pixelConstantBuffer.skyboxColor.z != sun->Direction.z
+                || m_pixelConstantBuffer.data.w != sunIntensity)
             {
                 sunHasChanged = true;
                 m_pixelConstantBuffer.data.z = 0.0f;
             }
-    
+
             m_pixelConstantBuffer.skyboxColor.x = sun->Direction.x;
             m_pixelConstantBuffer.skyboxColor.y = sun->Direction.y;
             m_pixelConstantBuffer.skyboxColor.z = sun->Direction.z;
+            m_pixelConstantBuffer.data.w = sunIntensity;
     
         }
     

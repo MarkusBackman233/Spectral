@@ -21,8 +21,8 @@ bool VegetationEditor::Update()
         {
             stayOpen = false;
         }
-
-		ImGui::End();
 	}
+	// Always, also when Begin returned false (collapsed or hidden)
+	ImGui::End();
     return stayOpen;
 }

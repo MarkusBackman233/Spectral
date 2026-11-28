@@ -16,13 +16,14 @@ void FXAA::CreateResources(ID3D11Device* device)
     PostProcessing::CreatePostProcessingResources(device);
 }
 
-void FXAA::Process(ID3D11DeviceContext* context, const DeviceResources& deviceResources)
+void FXAA::Process(ID3D11DeviceContext* context, const DeviceResources& deviceResources, ID3D11ShaderResourceView* input, bool otherView)
 {
     ProfileFunction
 
         ID3D11RenderTargetView* renderTarget[1]{};
 #ifdef EDITOR
-    if (Editor::GetInstance()->IsStarted())
+    // A fullscreen game is the whole window, in the editor's viewport panel it is an image like the editor's view
+    if (Editor::GetInstance()->IsGameFullscreen() && !otherView)
     {
         renderTarget[0] = {deviceResources.GetBackBufferTarget()};
     }
@@ -37,7 +38,7 @@ void FXAA::Process(ID3D11DeviceContext* context, const DeviceResources& deviceRe
 
     PostProcessing::SetVertexBuffer(context);
     Render::SetShaders(m_pixelShader, m_vertexShader, m_inputLayout, context);
-    ID3D11ShaderResourceView* srv = deviceResources.RenderTargetSRV();
+    ID3D11ShaderResourceView* srv = input;
     context->PSSetShaderResources(20, 1, &srv);
     context->Draw(4, 0);
     ID3D11ShaderResourceView* nullView = nullptr;

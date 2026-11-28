@@ -49,11 +49,11 @@ namespace Math
 		} inline Vector3 operator - (const float other) const {
 			return Vector3(x - other, y - other, z - other);
 		} friend Vector3 operator -(float other, const Vector3& vec) {
-			return Vector3(vec.x - other, vec.y - other, vec.z - other);
+			return Vector3(other - vec.x, other - vec.y, other - vec.z);
 		} inline Vector3 operator -(const Vector3& other) {
 			return Vector3(x - other.x, y - other.y, z - other.z);
 		} friend Vector3 operator -(const Vector3& other, const Vector3& vec) {
-			return Vector3(vec.x - other.x, vec.y - other.y, vec.z - other.z);
+			return Vector3(other.x - vec.x, other.y - vec.y, other.z - vec.z);
 		};
 		inline Vector3 operator *=(const Vector3& other) {
 			x *= other.x; y *= other.y; z *= other.z; return *this;
@@ -75,11 +75,11 @@ namespace Math
 		} inline Vector3 operator / (const float other) const {
 			return Vector3(x / other, y / other, z / other);
 		} friend Vector3 operator /(float other, const Vector3& vec) {
-			return Vector3(vec.x / other, vec.y / other, vec.z / other);
+			return Vector3(other / vec.x, other / vec.y, other / vec.z);
 		} inline Vector3 operator /(const Vector3& other) {
 			return Vector3(x / other.x, y / other.y, z / other.z);
 		} friend Vector3 operator /(const Vector3& other, const Vector3& vec) {
-			return Vector3(vec.x / other.x, vec.y / other.y, vec.z / other.z);
+			return Vector3(other.x / vec.x, other.y / vec.y, other.z / vec.z);
 		};
 		inline Vector3 operator-() const
 		{

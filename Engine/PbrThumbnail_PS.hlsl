@@ -30,7 +30,8 @@ cbuffer PixelConstantBuffer : register(b1)
 float4 main(PS_INPUT input) : SV_TARGET
 {
     
-    float4 albedo = float4(albedoMap.Sample(samplerState, input.texcoord).rgb, 1.0);
+    // data2.x is negative when the material has a base color texture, colour only materials must not sample whatever is bound
+    float4 albedo = data2.x < 0.0 ? float4(albedoMap.Sample(samplerState, input.texcoord).rgb, 1.0) : float4(1.0, 1.0, 1.0, 1.0);
     
     
     float3 normal = normalize(input.normal);
@@ -45,5 +46,6 @@ float4 main(PS_INPUT input) : SV_TARGET
     }
     
     float d = (dot(normal, normalize(float3(0.5f, 1.0f, 0.0f))) + 1.0f) * 0.5f;
-    return albedo * d * materialColor;
+    // Opaque, the lighting term must not fade the object into the transparent background
+    return float4(albedo.rgb * d * materialColor.rgb, 1.0);
 }

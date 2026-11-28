@@ -22,6 +22,7 @@ private:
 
 public:
 	static void Serialize(const Json& json, const std::filesystem::path& file);
+	std::string ToString() const { return JsonToString(0); }
 private:
 	std::string JsonToString(int indent) const;
 public:
@@ -51,6 +52,12 @@ public:
 	bool& AsBoolRef();
 
 	const bool Has(const std::string& key) const;
+	bool IsObject() const { return std::holds_alternative<Object>(m_value); }
+	bool IsArray() const { return std::holds_alternative<Array>(m_value); }
+	bool IsString() const { return std::holds_alternative<std::string>(m_value); }
+	bool IsBool() const { return std::holds_alternative<bool>(m_value); }
+	bool IsFloat() const { return std::holds_alternative<float>(m_value); }
+	bool IsInt() const { return std::holds_alternative<int>(m_value); }
 
 	bool HasError() const;
 

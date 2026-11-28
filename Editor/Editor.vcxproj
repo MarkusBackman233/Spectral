@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -72,11 +72,11 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <IncludePath>C:\Projects\Spectral\Spectral\Engine;C:\Projects\VCLIB\RapidJson\include;C:\Projects\VCLIB\LuaJIT-2.1\src;C:\Projects\VCLIB\steamaudio\include;$(IncludePath)</IncludePath>
+    <IncludePath>C:\Projects\Spectral\Spectral\Engine;C:\Projects\VCLIB\RapidJson\include;C:\Projects\VCLIB\LuaJIT-2.1\src;C:\Projects\VCLIB\steamaudio\include;C:\Projects\Spectral\Spectral\Engine\src\External\Recast\Include;$(IncludePath)</IncludePath>
     <LibraryPath>C:\Projects\Spectral\Spectral\x64;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <IncludePath>C:\Projects\Spectral\Spectral\Engine;C:\Projects\VCLIB\RapidJson\include;C:\Projects\VCLIB\LuaJIT-2.1\src;C:\Projects\VCLIB\steamaudio\include;$(IncludePath)</IncludePath>
+    <IncludePath>C:\Projects\Spectral\Spectral\Engine;C:\Projects\VCLIB\RapidJson\include;C:\Projects\VCLIB\LuaJIT-2.1\src;C:\Projects\VCLIB\steamaudio\include;C:\Projects\Spectral\Spectral\Engine\src\External\Recast\Include;$(IncludePath)</IncludePath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
@@ -157,11 +157,15 @@
     <ClInclude Include="AudioSourcePropertyWindow.h" />
     <ClInclude Include="ComponentPropertyWindow.h" />
     <ClInclude Include="Editor.h" />
+    <ClInclude Include="ProfilerWindow.h" />
     <ClInclude Include="EditorCameraController.h" />
     <ClInclude Include="EditorGUI.h" />
     <ClInclude Include="EditorUtils.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="MaterialEditor.h" />
+    <ClInclude Include="PrefabEditor.h" />
+    <ClInclude Include="EffectEditor.h" />
+    <ClInclude Include="GameBuilder.h" />
     <ClInclude Include="MaterialPropertyWindow.h" />
     <ClInclude Include="MeshPropertyWindow.h" />
     <ClInclude Include="ObjectSelector.h" />
@@ -171,6 +175,9 @@
     <ClInclude Include="PropertyWindowFactory.h" />
     <ClInclude Include="ScriptPropertyWindow.h" />
     <ClInclude Include="TerrainEditor.h" />
+    <ClInclude Include="UndoTerrain.h" />
+    <ClInclude Include="LevelBuilder.h" />
+    <ClInclude Include="EditorScript.h" />
     <ClInclude Include="TexturePropertyWindow.h" />
     <ClInclude Include="Thumbnail.h" />
     <ClInclude Include="Undo.h" />
@@ -178,6 +185,15 @@
     <ClInclude Include="UndoDeleteGameObject.h" />
     <ClInclude Include="UndoSetParent.h" />
     <ClInclude Include="UndoTransform.h" />
+    <ClInclude Include="UndoAssetOperation.h" />
+    <ClInclude Include="UndoUnpackPrefab.h" />
+    <ClInclude Include="UndoGroup.h" />
+    <ClInclude Include="UndoComponent.h" />
+    <ClInclude Include="UndoRename.h" />
+    <ClInclude Include="UndoSceneSettings.h" />
+    <ClInclude Include="UndoMaterial.h" />
+    <ClInclude Include="UndoModelMaterials.h" />
+    <ClInclude Include="UndoConvertToPrefab.h" />
     <ClInclude Include="VegetationEditor.h" />
   </ItemGroup>
   <ItemGroup>
@@ -189,6 +205,9 @@
     <ClCompile Include="EditorGUI.cpp" />
     <ClCompile Include="EditorUtils.cpp" />
     <ClCompile Include="MaterialEditor.cpp" />
+    <ClCompile Include="PrefabEditor.cpp" />
+    <ClCompile Include="EffectEditor.cpp" />
+    <ClCompile Include="GameBuilder.cpp" />
     <ClCompile Include="MaterialPropertyWindow.cpp" />
     <ClCompile Include="MeshPropertyWindow.cpp" />
     <ClCompile Include="ObjectSelector.cpp" />
@@ -204,6 +223,14 @@
     <ClCompile Include="PropertyWindowFactory.cpp" />
     <ClCompile Include="ScriptPropertyWindow.cpp" />
     <ClCompile Include="TerrainEditor.cpp" />
+    <ClCompile Include="UndoTerrain.cpp" />
+    <ClCompile Include="TerrainSelfTest.cpp" />
+    <ClCompile Include="VegetationSelfTest.cpp" />
+    <ClCompile Include="StressTest.cpp" />
+    <ClCompile Include="ProfilerWindow.cpp" />
+    <ClCompile Include="LevelBuilder.cpp" />
+    <ClCompile Include="GISelfTest.cpp" />
+    <ClCompile Include="EditorScript.cpp" />
     <ClCompile Include="TexturePropertyWindow.cpp" />
     <ClCompile Include="Thumbnail.cpp" />
     <ClCompile Include="Undo.cpp" />
@@ -211,6 +238,15 @@
     <ClCompile Include="UndoDeleteGameObject.cpp" />
     <ClCompile Include="UndoSetParent.cpp" />
     <ClCompile Include="UndoTransform.cpp" />
+    <ClCompile Include="UndoAssetOperation.cpp" />
+    <ClCompile Include="UndoUnpackPrefab.cpp" />
+    <ClCompile Include="UndoGroup.cpp" />
+    <ClCompile Include="UndoComponent.cpp" />
+    <ClCompile Include="UndoRename.cpp" />
+    <ClCompile Include="UndoSceneSettings.cpp" />
+    <ClCompile Include="UndoMaterial.cpp" />
+    <ClCompile Include="UndoModelMaterials.cpp" />
+    <ClCompile Include="UndoConvertToPrefab.cpp" />
     <ClCompile Include="VegetationEditor.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

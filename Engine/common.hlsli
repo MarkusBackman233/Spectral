@@ -1,3 +1,5 @@
+#ifndef COMMON_HLSLI
+#define COMMON_HLSLI
 float2 OctWrap(float2 v)
 {
     return (1.0 - abs(v.yx)) * (v.xy >= 0.0 ? 1.0 : -1.0);
@@ -71,3 +73,18 @@ float ComputeViewDepth(float z)
     float zFar = 1000.0;
     return zNear * zFar / (zFar + z * (zNear - zFar));
 }
+
+// Ordered 4x4 Bayer threshold in (0, 1) for a pixel, dithered alpha keeps the pixels whose alpha is above it
+float DitherThreshold(float2 pixel)
+{
+    static const float bayer[16] =
+    {
+         0.0,  8.0,  2.0, 10.0,
+        12.0,  4.0, 14.0,  6.0,
+         3.0, 11.0,  1.0,  9.0,
+        15.0,  7.0, 13.0,  5.0
+    };
+    const uint2 cell = uint2(pixel) % 4;
+    return (bayer[cell.y * 4 + cell.x] + 0.5) / 16.0;
+}
+#endif

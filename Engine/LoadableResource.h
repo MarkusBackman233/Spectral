@@ -10,6 +10,9 @@ enum class ResourceType
 	Script,
 	Material,
 	Prefab,
+	Animation,
+	Shader,
+	Effect,
 
 	Num
 };

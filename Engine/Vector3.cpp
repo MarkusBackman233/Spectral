@@ -56,7 +56,7 @@ Math::Vector3 Math::Vector3::Swizzle(const char order[3]) const
 
 float Vector3::Dot(const Vector3& other) const
 {
-	return x * other.x + y * other.y + other.z;
+	return x * other.x + y * other.y + z * other.z;
 }
 
 float Vector3::Length() const

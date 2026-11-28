@@ -1,7 +1,7 @@
 # Spectral
 ## Features
 * Recast navigation
-* Lua script support
+* Lua script support ([scripting guide](Docs/LuaScripting.md))
 * Binaural 3D audio
 * Physically based rendering
 * Dynamic Skybox

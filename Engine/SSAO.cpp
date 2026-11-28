@@ -13,16 +13,40 @@ SSAO::SSAO()
 
 }
 
-void SSAO::CreateResources(ID3D11Device* device, const Math::Vector2& windowSize)
+void SSAO::CreateResources(ID3D11Device* device)
 {
-    Render::CreatePixelShader(device, "SSAO_PS.cso", &m_pixelShader);
-    Render::CreateConstantBuffer(device, sizeof(PixelConstantBuffer), m_pPixelConstantBufferData);
+    ThrowIfFailed(Render::CreatePixelShader(device, "SSAO_PS.cso", &m_pixelShader));
+    ThrowIfFailed(Render::CreateConstantBuffer(device, sizeof(PixelConstantBuffer), m_pPixelConstantBufferData));
     PostProcessing::CreatePostProcessingResources(device);
 
+    // Hemisphere kernel around +z with lengths spread evenly from 0.2 to 1 of the radius. The usual kernel that also
+    // multiplies by a random length put most samples within a fifth of the radius, so corners only got a thin dark line
+    std::uniform_real_distribution<float> randomFloats(0.0f, 1.0f);
+    std::default_random_engine generator;
+
+    auto Lerp = [&](float a, float b, float f) {return a + f * (b - a); };
+
+    for (int i = 0; i < SampleCount; ++i)
+    {
+        // z of at least 0.15 keeps samples off the surface plane, grazing samples hit neighbouring pixels of flat ground
+        Math::Vector3 sample(randomFloats(generator) * 2.0f - 1.0f,
+            randomFloats(generator) * 2.0f - 1.0f,
+            Lerp(0.15f, 1.0f, randomFloats(generator)));
+
+        sample = sample.GetNormal();
+        sample *= Lerp(0.2f, 1.0f, (static_cast<float>(i) + 0.5f) / static_cast<float>(SampleCount));
+
+        m_pixelConstantBuffer.kernelPosition[i] = Math::Vector4(sample, 1.0f);
+    }
+}
+
+void SSAO::CreateTargets(ID3D11Device* device, const Math::Vector2& viewportSize)
+{
+    m_size = viewportSize;
 
     D3D11_TEXTURE2D_DESC textureDesc = {};
-    textureDesc.Width = static_cast<UINT>(windowSize.x);
-    textureDesc.Height = static_cast<UINT>(windowSize.y);
+    textureDesc.Width = static_cast<UINT>(viewportSize.x);
+    textureDesc.Height = static_cast<UINT>(viewportSize.y);
     textureDesc.MipLevels = 1;
     textureDesc.ArraySize = 1;
     textureDesc.SampleDesc.Count = 1;
@@ -32,63 +56,44 @@ void SSAO::CreateResources(ID3D11Device* device, const Math::Vector2& windowSize
     textureDesc.MiscFlags = 0;
     textureDesc.Format = DXGI_FORMAT_R8_UNORM;
 
-    device->CreateTexture2D(&textureDesc, nullptr, m_SSAOTexture.GetAddressOf());
-    device->CreateRenderTargetView(m_SSAOTexture.Get(), nullptr, m_SSAORTV.GetAddressOf());
-    device->CreateShaderResourceView(m_SSAOTexture.Get(), nullptr, m_SSAOSRV.GetAddressOf());
-
-
-
-    std::uniform_real_distribution<float> randomFloats(0.0f, 1.0f); // random floats between [0.0, 1.0]
-    std::default_random_engine generator;
-
-    auto Lerp = [&](float a, float b, float f) {return a + f * (b - a); };
-
-    for (unsigned int i = 0; i < 64; ++i)
-    {
-
-        Math::Vector3 sample(randomFloats(generator) * 2.0f - 1.0f,
-            randomFloats(generator) * 2.0f - 1.0f,
-            randomFloats(generator));
-
-        sample = sample.GetNormal();
-        sample *= randomFloats(generator);
-        float scale = (float)i / 64.0f;
-        scale = Lerp(0.1f, 1.0f, scale * scale);
-        sample *= scale;
-
-
-        m_pixelConstantBuffer.kernelPosition[i] = Math::Vector4(sample, 1.0f);
-    }
+    ThrowIfFailed(device->CreateTexture2D(&textureDesc, nullptr, m_SSAOTexture.GetAddressOf()));
+    ThrowIfFailed(device->CreateRenderTargetView(m_SSAOTexture.Get(), nullptr, m_SSAORTV.GetAddressOf()));
+    ThrowIfFailed(device->CreateShaderResourceView(m_SSAOTexture.Get(), nullptr, m_SSAOSRV.GetAddressOf()));
 }
 
 void SSAO::Process(ID3D11DeviceContext* context, const DeviceResources& deviceResources, const DeferredPipeline& deferredPipeline)
 {
     ProfileFunction
-    ID3D11RenderTargetView* postPorcessingRenderTarget[] = { m_SSAORTV.Get()};
-    context->OMSetRenderTargets(1, postPorcessingRenderTarget, nullptr);
+    ID3D11RenderTargetView* renderTargets[] = { m_SSAORTV.Get() };
+    context->OMSetRenderTargets(1, renderTargets, nullptr);
     SetVertexBuffer(context);
     Render::SetShaders(m_pixelShader, m_vertexShader, m_inputLayout, context);
 
-    std::vector<ID3D11ShaderResourceView*> resources = {
+    ID3D11ShaderResourceView* resources[2] = {
         deferredPipeline.GetSRV(),
-        nullptr, // was worldpos
         deviceResources.GetDepthSRV(),
     };
-    context->PSSetShaderResources(0, 3, resources.data());
+    context->PSSetShaderResources(0, 2, resources);
 
-    m_pixelConstantBuffer.viewProjectionMatrix = Render::GetViewProjectionMatrix();
+    const Math::Matrix& projection = Render::GetProjectionMatrix();
+    m_pixelConstantBuffer.viewProjection = Render::GetViewProjectionMatrix();
+    m_pixelConstantBuffer.viewProjectionInverse = (Render::GetViewMatrix() * projection).GetInverse();
 
-
-
-    const auto& ssaoSettings = SceneManager::GetInstance()->GetCurrentScene().GetLightingSettings();
-    m_pixelConstantBuffer.settings.x = ssaoSettings.SSAOBias;
-    m_pixelConstantBuffer.settings.y = ssaoSettings.SSAOIntensity;
-    m_pixelConstantBuffer.settings.z = ssaoSettings.SSAORadius;
-    m_pixelConstantBuffer.settings.w = (float)rand();
+    const auto& lightingSettings = SceneManager::GetInstance()->GetCurrentScene().GetLightingSettings();
+    m_pixelConstantBuffer.settings.x = lightingSettings.SSAOBias;
+    m_pixelConstantBuffer.settings.y = lightingSettings.SSAOIntensity;
+    m_pixelConstantBuffer.settings.z = lightingSettings.SSAORadius;
+    m_pixelConstantBuffer.settings.w = 0.0f;
+    m_pixelConstantBuffer.depthParameters = Math::Vector4(projection.data[2][2], projection.data[3][2], m_size.x, m_size.y);
 
     Render::UpdateConstantBuffer(Render::SHADER_TYPE_PIXEL, 0, m_pPixelConstantBufferData, &m_pixelConstantBuffer, context);
 
     context->Draw(4, 0);
+
+    ID3D11ShaderResourceView* nullSRV[2] = { nullptr, nullptr };
+    context->PSSetShaderResources(0, 2, nullSRV);
+    ID3D11RenderTargetView* nullRTV = nullptr;
+    context->OMSetRenderTargets(1, &nullRTV, nullptr);
 }
 
 ID3D11ShaderResourceView* SSAO::GetSRV() const
@@ -98,7 +103,8 @@ ID3D11ShaderResourceView* SSAO::GetSRV() const
 
 void SSAO::ReleaseResources()
 {
-	m_SSAOTexture->Release();
-	m_SSAORTV->Release();
-	m_SSAOSRV->Release();
+    // ComPtrs release themselves, calling Release() on them as well freed the textures twice
+    m_SSAOTexture.Reset();
+    m_SSAORTV.Reset();
+    m_SSAOSRV.Reset();
 }

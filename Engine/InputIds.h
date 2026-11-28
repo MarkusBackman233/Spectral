@@ -151,6 +151,8 @@ enum class InputId : uint16_t
 	Down = VK_DOWN,
 	LAlt = 18,
 	Delete = VK_DELETE,
+	Enter = VK_RETURN,
+	Tab = VK_TAB,
 	
 	Mouse1 = (1 << 8),// Everything after 255 is free to use
 	Mouse2,

@@ -1,7 +1,7 @@
 #include "ComponentFactory.h"
 #include "LightComponent.h"
 #include "MeshComponent.h"
-#include "ParticleComponent.h"
+#include "EffectComponent.h"
 #include "TerrainComponent.h"
 #include "RigidbodyComponent.h"
 #include "PhysicsShapeComponent.h"
@@ -13,6 +13,13 @@
 #include "NavmeshActorComponent.h"
 #include "ObjectManager.h"
 #include "VegetationComponent.h"
+#include "AnimatorComponent.h"
+#include "BrushComponent.h"
+#include "ReflectionProbeComponent.h"
+#include "GIVolumeComponent.h"
+#include "NavMeshBoundsComponent.h"
+#include "RagdollComponent.h"
+#include "ArmIKComponent.h"
 
 // Macros to create components
 #define CREATE_OR_DUPLICATE_COMPONENT(component, componentType, componentClass) \
@@ -45,15 +52,21 @@
 #define COMPONENT_LIST \
     COMPONENT(LightComponent,               Component::Type::Light,                 "Light Component",                  1) \
     COMPONENT(MeshComponent,                Component::Type::Mesh,                  "Mesh Component",                   1) \
-    COMPONENT(ParticleComponent,            Component::Type::Particle,              "Particle Component",               0) \
+    COMPONENT(EffectComponent,              Component::Type::Particle,              "Effect Component",                 1) \
     COMPONENT(TerrainComponent,             Component::Type::Terrain,               "Terrain Component",                0) \
     COMPONENT(VegetationComponent,          Component::Type::Vegetation,            "Vegetation Component",             1) \
-    COMPONENT(CameraComponent,              Component::Type::Camera,                "Camera Component",                 0) \
+    COMPONENT(CameraComponent,              Component::Type::Camera,                "Camera Component",                 1) \
     COMPONENT(ScriptComponent,              Component::Type::Script,                "Script Component",                 1) \
     COMPONENT(CharacterControllerComponent, Component::Type::CharacterController,   "Character Controller Component",   1) \
     COMPONENT(JointComponent,               Component::Type::Joint,                 "Joint Component",                  1) \
     COMPONENT(AudioSourceComponent,         Component::Type::AudioSource,           "Audio Source Component",           1) \
-    COMPONENT(NavmeshActorComponent,        Component::Type::NavmeshActor,          "Navmesh Actor Component",          1)
+    COMPONENT(NavmeshActorComponent,        Component::Type::NavmeshActor,          "Navmesh Actor Component",          1) \
+    COMPONENT(AnimatorComponent,            Component::Type::Animator,              "Animator Component",               1) \
+    COMPONENT(BrushComponent,               Component::Type::Brush,                 "Brush Component",                  1) \
+    COMPONENT(ReflectionProbeComponent,     Component::Type::ReflectionProbe,       "Reflection Probe Component",       1) \
+    COMPONENT(GIVolumeComponent,            Component::Type::GIVolume,              "GI Volume Component",              1) \
+    COMPONENT(RagdollComponent,             Component::Type::Ragdoll,               "Ragdoll Component",                1)     COMPONENT(ArmIKComponent,               Component::Type::ArmIK,                 "Arm IK Component",                 1) \
+    COMPONENT(NavMeshBoundsComponent,       Component::Type::NavMeshBounds,         "Navigation Bounds Component",      1)
 
 // Map Type to Name
 const std::unordered_map<Component::Type, std::string> ComponentFactory::ComponentTypes = {
@@ -80,6 +93,11 @@ std::shared_ptr<Component> ComponentFactory::CreateComponent(GameObject* gameObj
         COMPONENT_SELECT(canDuplicate)(componentClass, componentEnum, str);
         COMPONENT_LIST
 #undef COMPONENT
+    }
+    if (component == nullptr)
+    {
+        Logger::Error("ComponentFactory could not create component of type {}", static_cast<int>(type));
+        return nullptr;
     }
     if (registerComponent)
     {

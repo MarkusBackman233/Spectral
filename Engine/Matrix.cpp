@@ -94,7 +94,7 @@ Matrix Matrix::MakeRotationZ(float angleRad)
 
 Matrix Matrix::MakeRotationXYZ(const Vector3& xyzAngleInRad)
 {
-	return Matrix::MakeRotationX(xyzAngleInRad.x) * Matrix::MakeRotationY(xyzAngleInRad.y) * Matrix::MakeRotationY(xyzAngleInRad.z);
+	return Matrix::MakeRotationX(xyzAngleInRad.x) * Matrix::MakeRotationY(xyzAngleInRad.y) * Matrix::MakeRotationZ(xyzAngleInRad.z);
 }
 
 Matrix Matrix::MakeRotationXYZAndTranslate(const Vector3& xyzAngleInRad, const Vector3& position)
@@ -332,25 +332,41 @@ void Matrix::OrthoNormalize()
 Vector3 Matrix::GetRotationXYZInRads() const {
 	Vector3 rotation;
 
-	// Assuming the matrix is in row-major order and is orthonormal
-	if (data[0][2] < 1.0f) {
-		if (data[0][2] > -1.0f) {
-			rotation.y = asinf(data[0][2]); // Pitch
-			rotation.x = atan2f(-data[1][2], data[2][2]); // Yaw
-			rotation.z = atan2f(-data[0][1], data[0][0]); // Roll
+	// Inverse of MakeRotationXYZ (Rx * Ry * Rz, row vectors). The rows are normalized first: with a scale the
+	// raw data[0][2] is scale * sin(y), and a script reading and writing the angle back every frame grew it
+	// until asin saturated at 90 degrees
+	Vector3 rows[3];
+	for (int r = 0; r < 3; r++)
+	{
+		rows[r] = Vector3(data[r][0], data[r][1], data[r][2]);
+		const float length = sqrtf(rows[r].x * rows[r].x + rows[r].y * rows[r].y + rows[r].z * rows[r].z);
+		if (length > 1e-8f)
+		{
+			rows[r] = Vector3(rows[r].x / length, rows[r].y / length, rows[r].z / length);
+		}
+	}
+	const float m00 = rows[0].x, m01 = rows[0].y, m02 = rows[0].z;
+	const float m10 = rows[1].x, m11 = rows[1].y, m12 = rows[1].z;
+	const float m22 = rows[2].z;
+
+	if (m02 < 0.99999f) {
+		if (m02 > -0.99999f) {
+			rotation.y = asinf(m02);
+			rotation.x = atan2f(m12, m22);
+			rotation.z = atan2f(m01, m00);
 		}
 		else {
-			// Not a unique solution: rotation.x - rotation.z = atan2(-m[1][0], m[1][1])
-			rotation.y = -static_cast<float>(Math::PI) / 2.0f; // Pitch at -90 degrees
-			rotation.x = -atan2f(data[1][0], data[1][1]); // Yaw
-			rotation.z = 0.0f; // Roll
+			// y = -90 degrees, only x - z is defined: m10 = sin(x - z), m11 = cos(x - z)
+			rotation.y = -static_cast<float>(Math::PI) / 2.0f;
+			rotation.x = atan2f(m10, m11);
+			rotation.z = 0.0f;
 		}
 	}
 	else {
-		// Not a unique solution: rotation.x + rotation.z = atan2(-m[1][0], m[1][1])
-		rotation.y = static_cast<float>(Math::PI) / 2.0f; // Pitch at 90 degrees
-		rotation.x = atan2f(data[1][0], data[1][1]); // Yaw
-		rotation.z = 0.0f; // Roll
+		// y = 90 degrees, only x + z is defined: m10 = -sin(x + z), m11 = cos(x + z)
+		rotation.y = static_cast<float>(Math::PI) / 2.0f;
+		rotation.x = atan2f(-m10, m11);
+		rotation.z = 0.0f;
 	}
 
 	return rotation;

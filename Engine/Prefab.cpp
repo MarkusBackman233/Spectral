@@ -8,6 +8,7 @@
 #include <sstream>
 bool Prefab::Load(const std::filesystem::path& file)
 {
+    m_path = file;
     std::string jsonData;
     try {
         std::ifstream ifile(file);
@@ -19,13 +20,13 @@ bool Prefab::Load(const std::filesystem::path& file)
     }
     catch (const std::exception& e) {
         Logger::Error(e.what());
-        return 1;
+        return false;
     }
 
     rapidjson::Document object;
     if (object.Parse(jsonData.c_str()).HasParseError()) {
-        Logger::Error("Error parsing JSON");
-        return 1;
+        Logger::Error("Error parsing prefab JSON: {}", file.filename().string());
+        return false;
     }
 
     LoadGameObject(object, nullptr);
@@ -71,11 +72,28 @@ void Prefab::LoadGameObject(const rapidjson::Value& object, GameObject* parent)
     gameObject->SetName(object["Name"].GetString());
 
     gameObject->SetLocalMatrixNoUpdate(JsonToMatrix(object["LocalMatrix"]));
+    if (object.HasMember("Group") && object["Group"].IsBool())
+    {
+        gameObject->SetGroup(object["Group"].GetBool());
+    }
+    if (object.HasMember("Enabled") && object["Enabled"].IsBool())
+    {
+        gameObject->SetEnabled(object["Enabled"].GetBool());
+    }
 
 
     if (parent != nullptr)
     {
-        gameObject->SetWorldMatrixNoUpdate(parent->GetWorldMatrix() * JsonToMatrix(object["Matrix"]));
+        if (object.HasMember("ParentBone") && object["ParentBone"].IsString())
+        {
+            gameObject->SetParentBone(object["ParentBone"].GetString(), false);
+        }
+        // Children are positioned relative to the root
+        gameObject->SetWorldMatrixNoUpdate(gameObject->GetLocalMatrix() * gameObject->GetParentMatrix());
+    }
+    else
+    {
+        gameObject->SetWorldMatrixNoUpdate(JsonToMatrix(object["Matrix"]));
     }
 
     if (object.HasMember("Components"))
@@ -86,15 +104,24 @@ void Prefab::LoadGameObject(const rapidjson::Value& object, GameObject* parent)
             const rapidjson::Value& componentObject = components[i];
 
             auto compName = componentObject["Name"].GetString();
+            auto componentType = ComponentFactory::ComponentNames.find(compName);
+            if (componentType == ComponentFactory::ComponentNames.end())
+            {
+                Logger::Error("Unknown prefab component: {}", compName);
+                continue;
+            }
 
             auto component = ComponentFactory::CreateComponent(
                 gameObject,
-                ComponentFactory::ComponentNames.find(compName)->second,
+                componentType->second,
                 nullptr,
                 false
             );
-            component->LoadComponent(componentObject);
-            gameObject->AddComponent(component);
+            if (component)
+            {
+                component->LoadComponent(componentObject);
+                gameObject->AddComponent(component);
+            }
         }
     }
 

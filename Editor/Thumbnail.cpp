@@ -6,6 +6,9 @@
 #include <Mesh.h>
 #include <ResourceManager.h>
 #include <Model.h>
+#include <Prefab.h>
+#include <GameObject.h>
+#include <MeshComponent.h>
 
 Thumbnail::GlobalThumbnailResources Thumbnail::m_resources;
 
@@ -37,7 +40,7 @@ void Thumbnail::DestroyResources()
     m_resources.m_pPixelConstantBufferData.Reset();
 }
 
-void Thumbnail::RenderSubMesh(Model* model, const SubMesh& subMesh, DefaultMaterial* material, ID3D11DeviceContext* context)
+void Thumbnail::RenderSubMesh(Model* model, const SubMesh& subMesh, DefaultMaterial* material, const Math::Matrix& world, ID3D11DeviceContext* context)
 {
     if (subMesh.m_mesh)
     {
@@ -78,7 +81,7 @@ void Thumbnail::RenderSubMesh(Model* model, const SubMesh& subMesh, DefaultMater
         Render::UpdateConstantBuffer(Render::SHADER_TYPE_PIXEL, 1, m_resources.m_pPixelConstantBufferData, &m_resources.m_pixelConstantBuffer, context);
 
 
-        m_resources.m_vertexConstantBuffer.modelPose = subMesh.m_localMatrix;
+        m_resources.m_vertexConstantBuffer.modelPose = subMesh.m_localMatrix * world;
         Render::UpdateConstantBuffer(Render::SHADER_TYPE_VERTEX, 0, m_resources.m_pVertexConstantBufferData, &m_resources.m_vertexConstantBuffer, context);
 
 
@@ -89,19 +92,19 @@ void Thumbnail::RenderSubMesh(Model* model, const SubMesh& subMesh, DefaultMater
 
     for (auto& subMesh : subMesh.m_submeshes)
     {
-        RenderSubMesh(model, subMesh, material, context);
+        RenderSubMesh(model, subMesh, material, world, context);
     }
 }
 
-void Thumbnail::Render(Model* mesh, DefaultMaterial* material)
+void Thumbnail::RenderScene(const Math::Vector3& center, float radius, const Math::Vector3& cameraPosition, const std::function<void(ID3D11DeviceContext*)>& draw)
 {
     auto device = Render::GetDevice();
-    
-    
+
+
     Microsoft::WRL::ComPtr<ID3D11Texture2D>        depthTexture;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> DSV;
-    
-    
+
+
     D3D11_TEXTURE2D_DESC depthDesc = {};
     depthDesc.Width = 512;
     depthDesc.Height = 512;
@@ -119,11 +122,11 @@ void Thumbnail::Render(Model* mesh, DefaultMaterial* material)
     dsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
 
     device->CreateDepthStencilView(depthTexture.Get(), &dsvDesc, DSV.GetAddressOf());
-    
-    
+
+
     auto lockedContext = Render::GetContext();
     auto context = lockedContext.GetContext();
-    
+
     D3D11_VIEWPORT viewport{};
     viewport.Width = static_cast<float>(512);
     viewport.Height = static_cast<float>(512);
@@ -132,14 +135,15 @@ void Thumbnail::Render(Model* mesh, DefaultMaterial* material)
     viewport.TopLeftX = 0.0f;
     viewport.TopLeftY = 0.0f;
     context->RSSetViewports(1, &viewport);
-    
+
     auto deviceResources = RenderManager::GetInstance()->GetDeviceResources();
-    
+
     const float blendFactor[4] = { 0.f, 0.f, 0.f, 0.f };
     context->OMSetBlendState(deviceResources->GetDefaultBlendState(), blendFactor, 0xffffffff);
-    
+
     ID3D11RenderTargetView* renderTargets[1]{ m_RTV.Get() };
-    const float clearColor[4] = { 0.15f, 0.15f, 0.15f, 0.15f };
+    // Transparent so previews sit directly on the asset browser background
+    const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     context->ClearRenderTargetView(m_RTV.Get(), clearColor);
     context->ClearDepthStencilView(DSV.Get(), D3D11_CLEAR_DEPTH, 0.0f, 0);
     context->OMSetDepthStencilState(deviceResources->GetDepthState(), 0);
@@ -147,26 +151,121 @@ void Thumbnail::Render(Model* mesh, DefaultMaterial* material)
     context->OMSetRenderTargets(1, renderTargets, DSV.Get());
 
     Render::SetShaders(m_resources.m_pPixelShader, m_resources.m_pVertexShader, m_resources.m_pInputLayout, context);
-    
-    Math::Vector3 bbMin = mesh->GetBoundingBoxMin();
-    Math::Vector3 bbMax = mesh->GetBoundingBoxMax();
-    Math::Vector3 center = (bbMin + bbMax) * 0.5f;
-    float radius = (bbMax - center).Length();
-    
+
+    const float cameraDistance = (cameraPosition - center).Length();
     OrthographicCamera camera(
         Math::Vector2(radius * 2, radius * 2),
         0.1f,
-        radius * 10.0f);
-    
-    camera.GetWorldMatrix().LookAt({ 5.0f, 5.0f, 5.0f }, { 0.0f, 0.0f, 0.0f });
+        std::max(radius * 10.0f, cameraDistance + radius * 2.0f));
+
+    camera.GetWorldMatrix().LookAt(cameraPosition, center);
     camera.CreateViewAndPerspective();
     m_resources.m_vertexConstantBuffer.viewProjection = camera.GetViewProjectionMatrix();
     m_resources.m_vertexConstantBuffer.cameraPos = Math::Vector4(camera.GetWorldMatrix().GetPosition(), 1.0f);
     Render::UpdateConstantBuffer(Render::SHADER_TYPE_VERTEX, 0, m_resources.m_pVertexConstantBufferData, &m_resources.m_vertexConstantBuffer, context);
-    RenderSubMesh(mesh, mesh->m_root, material, context);
+    draw(context);
     ID3D11RenderTargetView* nulltarget[1]{ RenderManager::GetInstance()->GetDeviceResources()->GetBackBufferTarget() };
     context->OMSetRenderTargets(1, nulltarget, nullptr);
+}
 
+void Thumbnail::Render(Model* mesh, DefaultMaterial* material)
+{
+    Math::Vector3 bbMin = mesh->GetBoundingBoxMin();
+    Math::Vector3 bbMax = mesh->GetBoundingBoxMax();
+    Math::Vector3 center = (bbMin + bbMax) * 0.5f;
+    float radius = (bbMax - center).Length();
+
+    RenderScene(Math::Vector3(0.0f, 0.0f, 0.0f), radius, Math::Vector3(5.0f, 5.0f, 5.0f), [&](ID3D11DeviceContext* context)
+    {
+        RenderSubMesh(mesh, mesh->m_root, material, Math::Matrix(), context);
+    });
+}
+
+bool Thumbnail::Render(Prefab* prefab)
+{
+    struct MeshDraw
+    {
+        Model* Mesh;
+        DefaultMaterial* Material;
+        Math::Matrix World;
+    };
+    std::vector<MeshDraw> draws;
+    Math::Vector3 boundsMin(FLT_MAX, FLT_MAX, FLT_MAX);
+    Math::Vector3 boundsMax(-FLT_MAX, -FLT_MAX, -FLT_MAX);
+
+    std::function<void(GameObject*)> collect = [&](GameObject* gameObject)
+    {
+        auto meshComponent = gameObject->GetComponentOfType<MeshComponent>();
+        if (meshComponent && meshComponent->IsVisible() && meshComponent->GetMesh())
+        {
+            Model* model = meshComponent->GetMesh().get();
+            const Math::Matrix& world = gameObject->GetWorldMatrix();
+            draws.push_back({ model, meshComponent->GetMaterialOverride().get(), world });
+
+            const Math::Vector3 min = model->GetBoundingBoxMin();
+            const Math::Vector3 max = model->GetBoundingBoxMax();
+            for (int i = 0; i < 8; i++)
+            {
+                const Math::Vector3 corner((i & 1) ? max.x : min.x, (i & 2) ? max.y : min.y, (i & 4) ? max.z : min.z);
+                const Math::Vector3 point = corner.Transform(world);
+                boundsMin = Math::Vector3(std::min(boundsMin.x, point.x), std::min(boundsMin.y, point.y), std::min(boundsMin.z, point.z));
+                boundsMax = Math::Vector3(std::max(boundsMax.x, point.x), std::max(boundsMax.y, point.y), std::max(boundsMax.z, point.z));
+            }
+        }
+        for (GameObject* child : gameObject->GetChildren())
+        {
+            collect(child);
+        }
+    };
+    if (prefab && prefab->GetPrefabRoot())
+    {
+        collect(prefab->GetPrefabRoot());
+    }
+
+    m_hasContent = !draws.empty();
+    if (!m_hasContent)
+    {
+        return false;
+    }
+
+    const Math::Vector3 center = (boundsMin + boundsMax) * 0.5f;
+    const float radius = std::max((boundsMax - center).Length(), 0.05f);
+    // Same viewing angle as model thumbnails
+    const Math::Vector3 cameraPosition = center + Math::Vector3(1.0f, 1.0f, 1.0f).GetNormal() * (radius * 3.0f + 1.0f);
+    RenderScene(center, radius, cameraPosition, [&](ID3D11DeviceContext* context)
+    {
+        for (const MeshDraw& draw : draws)
+        {
+            RenderSubMesh(draw.Mesh, draw.Mesh->m_root, draw.Material, draw.World, context);
+        }
+    });
+    return true;
+}
+
+void Thumbnail::CreateRenderTarget()
+{
+    D3D11_TEXTURE2D_DESC textureDesc = {};
+    textureDesc.Width = 512;
+    textureDesc.Height = 512;
+    textureDesc.MipLevels = 1;
+    textureDesc.ArraySize = 1;
+    textureDesc.SampleDesc.Count = 1;
+    textureDesc.Usage = D3D11_USAGE_DEFAULT;
+    textureDesc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    textureDesc.CPUAccessFlags = 0;
+    textureDesc.MiscFlags = 0;
+    textureDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+
+    auto device = Render::GetDevice();
+    device->CreateTexture2D(&textureDesc, nullptr, m_texture.GetAddressOf());
+    device->CreateRenderTargetView(m_texture.Get(), nullptr, m_RTV.GetAddressOf());
+    device->CreateShaderResourceView(m_texture.Get(), nullptr, m_SRV.GetAddressOf());
+}
+
+Thumbnail::Thumbnail(Prefab* prefab)
+{
+    CreateRenderTarget();
+    Thumbnail::Render(prefab);
 }
 
 Thumbnail::Thumbnail(Model* mesh)
@@ -269,4 +368,37 @@ void ThumbnailManager::RegenerateThumbnail(DefaultMaterial* material)
         static auto sphereMesh = ResourceManager::GetInstance()->GetResource<Model>("Default Sphere").get();
         it->second->Render(sphereMesh, material);
     }
+}
+
+std::shared_ptr<Thumbnail> ThumbnailManager::GetThumbnail(Prefab* prefab)
+{
+    auto it = m_thumbnails.find(prefab->m_filename);
+    if (it != m_thumbnails.end())
+    {
+        return it->second;
+    }
+    auto thumbnail = std::make_shared<Thumbnail>(prefab);
+    m_thumbnails.emplace(prefab->m_filename, thumbnail);
+    return thumbnail;
+}
+
+void ThumbnailManager::RegenerateThumbnail(Prefab* prefab)
+{
+    auto it = m_thumbnails.find(prefab->m_filename);
+    if (it != m_thumbnails.end())
+    {
+        it->second->Render(prefab);
+    }
+}
+
+void ThumbnailManager::Rename(const std::string& oldFilename, const std::string& newFilename)
+{
+    auto it = m_thumbnails.find(oldFilename);
+    if (it == m_thumbnails.end())
+    {
+        return;
+    }
+    auto thumbnail = it->second;
+    m_thumbnails.erase(it);
+    m_thumbnails[newFilename] = thumbnail;
 }

@@ -1,5 +1,7 @@
 
 #define FXAA_QUALITY__PRESET 29
+// Tonemap_PS writes perceptual luma to alpha, better edges than the green channel
+#define FXAA_GREEN_AS_LUMA 0
 /*============================================================================
 
 
@@ -2116,11 +2118,7 @@ float4 main(VVSOutput input) : SV_Target
     t.tex = g_txProcessed;
     
     
+    // The input is already tonemapped and display encoded (Tonemap_PS), FXAA is meant to run after tonemapping
     float4 color = FxaaPixelShader(input.tex, 0, t, t, t, rcpro, 0, 0, 0, 1.0, 0.166, 0.0312, 0, 0, 0, 0);
-    const float exposure = 1.0;
-    const float pureWhite = 1.0;
-    const float luminance = dot(color.rgb, float3(0.2126, 0.7152, 0.0722));
-    const float mappedLuminance = (luminance * (1.0 + luminance / (pureWhite * pureWhite))) / (exposure + luminance);
-    const float3 mappedColor = (mappedLuminance / luminance) * color;
-    return float4(pow(mappedColor.rgb, 1.0 / 2.2), 1.0);
+    return float4(color.rgb, 1.0);
 }

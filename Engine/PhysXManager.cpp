@@ -1,8 +1,14 @@
 #include "PhysXManager.h"
+#include "GpuProfiler.h"
 #include "Mesh.h"
+#include "Model.h"
+#include <functional>
+#include <thread>
+#include <set>
 #include "Logger.h"
 #include "GameObject.h"
 #include "ScriptComponent.h"
+#include "ObjectManager.h"
 #ifdef EDITOR
 #include "Editor.h"
 #endif
@@ -20,9 +26,38 @@ PxFilterFlags CustomFilterShader(
 	PxFilterObjectAttributes attributes1, PxFilterData filterData1,
 	PxPairFlags& pairFlags, const void* constantBlock, PxU32 constantBlockSize)
 {
+	// word2 = ragdoll id, word1 = the body's bit in it, word3 = the bits of the bodies it doesn't collide with:
+	// bodies that overlap at their joints must not push each other apart (RagdollComponent::Activate)
+	if (filterData0.word2 != 0 && filterData0.word2 == filterData1.word2)
+	{
+		if (filterData0.word1 == 0 || filterData1.word1 == 0 || (filterData0.word3 & filterData1.word1) != 0 || (filterData1.word3 & filterData0.word1) != 0)
+		{
+			return PxFilterFlag::eSUPPRESS;
+		}
+	}
+	const bool trigger0 = PxFilterObjectIsTrigger(attributes0);
+	const bool trigger1 = PxFilterObjectIsTrigger(attributes1);
+	const bool static0 = PxGetFilterObjectType(attributes0) == PxFilterObjectType::eRIGID_STATIC;
+	const bool static1 = PxGetFilterObjectType(attributes1) == PxFilterObjectType::eRIGID_STATIC;
+	if (trigger0 || trigger1)
+	{
+		// Triggers report dynamic and kinematic bodies (character controllers too), not level geometry or each other
+		if ((trigger0 && trigger1) || (trigger0 ? static1 : static0))
+		{
+			return PxFilterFlag::eSUPPRESS;
+		}
+		pairFlags = PxPairFlag::eTRIGGER_DEFAULT;
+		return PxFilterFlag::eDEFAULT;
+	}
+	// The scene keeps kinematic-kinematic and kinematic-static pairs for the triggers, they never collide
+	if ((static0 || PxFilterObjectIsKinematic(attributes0)) && (static1 || PxFilterObjectIsKinematic(attributes1)))
+	{
+		return PxFilterFlag::eSUPPRESS;
+	}
 	pairFlags = PxPairFlag::eCONTACT_DEFAULT
 		| PxPairFlag::eNOTIFY_TOUCH_FOUND
-		| PxPairFlag::eNOTIFY_TOUCH_LOST;
+		| PxPairFlag::eNOTIFY_CONTACT_POINTS
+		| PxPairFlag::eDETECT_CCD_CONTACT;
 
 	return PxFilterFlag::eDEFAULT;
 }
@@ -30,6 +65,7 @@ PxFilterFlags CustomFilterShader(
 PhysXManager::PhysXManager()
 	: m_lastSimulationTick(0.0f)
 	, m_accumulatedTime(0.0f)
+	, m_fixedTimeAccumulator(0.0f)
 {
 	Logger::Info("PhysXManager initialized");
 
@@ -38,9 +74,15 @@ PhysXManager::PhysXManager()
 
 	PxSceneDesc sceneDesc(m_physics->getTolerancesScale());
 	sceneDesc.gravity = PxVec3(0.0f, -9.81f, 0.0f);
-	m_dispatcher = PxDefaultCpuDispatcherCreate(2);
+	// Every core but the main and audio threads' (2 before: a pile of active bodies took 3-4 ms a step)
+	const unsigned int cores = std::thread::hardware_concurrency();
+	m_dispatcher = PxDefaultCpuDispatcherCreate(cores > 4 ? cores - 2 : 2);
 	sceneDesc.cpuDispatcher = m_dispatcher;
 	sceneDesc.filterShader = CustomFilterShader;
+	sceneDesc.flags |= PxSceneFlag::eENABLE_CCD;
+	// Trigger volumes are kinematic, these pairs have to reach the filter shader to be reported
+	sceneDesc.kineKineFilteringMode = PxPairFilteringMode::eKEEP;
+	sceneDesc.staticKineFilteringMode = PxPairFilteringMode::eKEEP;
 	m_scene = m_physics->createScene(sceneDesc);
 	//m_scene->setVisualizationParameter(PxVisualizationParameter::eSCALE, 1.0f);
 	//m_scene->setVisualizationParameter(PxVisualizationParameter::eCOLLISION_SHAPES, 1.0f);
@@ -63,10 +105,25 @@ PhysXManager::PhysXManager()
 
 PhysXManager::~PhysXManager()
 {
-
-	m_scene->release();
-	m_physics->release();
-	m_foundation->release();
+	// Everything that references the foundation has to be released before it
+	ReleaseRuntimeJoints();
+	for (auto& [model, convexMesh] : m_convexMeshCache)
+	{
+		convexMesh->release();
+	}
+	m_convexMeshCache.clear();
+	for (auto& [model, triangleMesh] : m_triangleMeshCache)
+	{
+		triangleMesh->release();
+	}
+	m_triangleMeshCache.clear();
+	if (m_controllerManager) m_controllerManager->release();
+	if (m_scene) m_scene->release();
+	if (m_dispatcher) m_dispatcher->release();
+	if (m_cooking) m_cooking->release();
+	if (m_physics) m_physics->release();
+	if (m_foundation) m_foundation->release();
+	s_shutDown = true;
 }
 
 
@@ -80,6 +137,23 @@ void PhysXManager::DetachShapesFromActor(PxRigidActor* actor)
 		actor->detachShape(*shapes[i]);
 	}
 	delete[] shapes;
+}
+
+void PhysXManager::SetActorInScene(physx::PxActor* actor, bool inScene)
+{
+	if (actor == nullptr || s_shutDown)
+	{
+		return;
+	}
+	PxScene* scene = GetInstance()->GetScene();
+	if (!inScene && actor->getScene())
+	{
+		actor->getScene()->removeActor(*actor);
+	}
+	else if (inScene && actor->getScene() == nullptr && scene)
+	{
+		scene->addActor(*actor);
+	}
 }
 
 physx::PxTransform PhysXManager::MatrixToPxTransform(const Math::Matrix& transform)
@@ -127,42 +201,280 @@ PxControllerManager* PhysXManager::GetControllerManager()
 
 void PhysXManager::onContact(const PxContactPairHeader& pairHeader, const PxContactPair* pairs, PxU32 nbPairs)
 {
-	for (PxU32 i = 0; i < nbPairs; i++) 
+	if (pairHeader.flags & (PxContactPairHeaderFlag::eREMOVED_ACTOR_0 | PxContactPairHeaderFlag::eREMOVED_ACTOR_1))
+	{
+		return;
+	}
+
+	GameObject* object0 = static_cast<GameObject*>(pairHeader.actors[0]->userData);
+	GameObject* object1 = static_cast<GameObject*>(pairHeader.actors[1]->userData);
+	if (object0 == nullptr && object1 == nullptr)
+	{
+		return;
+	}
+
+	for (PxU32 i = 0; i < nbPairs; i++)
 	{
 		const PxContactPair& cp = pairs[i];
 
 		if (cp.events & PxPairFlag::eNOTIFY_TOUCH_FOUND)
 		{
-			PxActor* actor0 = pairHeader.actors[0];
-			PxActor* actor1 = pairHeader.actors[1];
-
-			GameObject* object0 = static_cast<GameObject*>(actor0->userData);
-			GameObject* object1 = static_cast<GameObject*>(actor1->userData);
-
-			for (auto& comp : object0->GetComponents())
+			PxContactPairPoint contactPoints[8];
+			PxU32 numPoints = cp.extractContacts(contactPoints, 8);
+			float impulse = 0.0f;
+			Math::Vector3 position;
+			for (PxU32 p = 0; p < numPoints; p++)
 			{
-				if (comp->GetComponentType() == Component::Type::Script)
-				{
-					comp->Is<ScriptComponent>()->GetScript()->OnContact();
-				}
+				impulse += contactPoints[p].impulse.magnitude();
+				position += PxVector3ToVector3(contactPoints[p].position);
+			}
+			if (numPoints > 0)
+			{
+				position /= static_cast<float>(numPoints);
+			}
+			m_pendingContacts.push_back(ContactEvent{ object0, object1, impulse, position });
+		}
+	}
+}
+
+void PhysXManager::onTrigger(PxTriggerPair* pairs, PxU32 count)
+{
+	for (PxU32 i = 0; i < count; i++)
+	{
+		const PxTriggerPair& pair = pairs[i];
+		const TriggerShapePair shapes{ pair.triggerShape, pair.otherShape };
+		if (pair.status & PxPairFlag::eNOTIFY_TOUCH_LOST)
+		{
+			// The shapes may be released already (eREMOVED_SHAPE_*), only their addresses are used
+			RemoveTriggerShapePair(shapes);
+		}
+		else if (pair.status & PxPairFlag::eNOTIFY_TOUCH_FOUND)
+		{
+			if (pair.flags & (PxTriggerPairFlag::eREMOVED_SHAPE_TRIGGER | PxTriggerPairFlag::eREMOVED_SHAPE_OTHER))
+			{
+				continue;
+			}
+			GameObject* trigger = static_cast<GameObject*>(pair.triggerActor->userData);
+			GameObject* other = static_cast<GameObject*>(pair.otherActor->userData);
+			if (trigger == nullptr || other == nullptr || trigger == other)
+			{
+				continue;
+			}
+			// A new shape can reuse a released one's address before its lost pair arrives
+			RemoveTriggerShapePair(shapes);
+			const TriggerObjectPair objects{ trigger, other };
+			m_triggerShapePairs[shapes] = objects;
+			if (m_triggerOverlaps[objects]++ == 0)
+			{
+				m_pendingTriggers.push_back(TriggerEvent{ objects, true });
 			}
 		}
 	}
 }
 
+void PhysXManager::RemoveTriggerShapePair(const TriggerShapePair& shapes)
+{
+	auto shapePair = m_triggerShapePairs.find(shapes);
+	if (shapePair == m_triggerShapePairs.end())
+	{
+		return;
+	}
+	const TriggerObjectPair objects = shapePair->second;
+	m_triggerShapePairs.erase(shapePair);
+	auto overlap = m_triggerOverlaps.find(objects);
+	if (overlap != m_triggerOverlaps.end() && --overlap->second <= 0)
+	{
+		m_triggerOverlaps.erase(overlap);
+		m_pendingTriggers.push_back(TriggerEvent{ objects, false });
+	}
+}
+
+void PhysXManager::DispatchTriggers()
+{
+	enum class Phase { Enter, Stay, Leave };
+	// Both objects hear about it: the trigger gets the other object, the other object gets the trigger.
+	// Destroyed objects are skipped, an inactive one is still passed (it leaves when its actor is released)
+	auto notify = [](GameObject* receiver, GameObject* other, Phase phase)
+	{
+		ObjectManager* objects = ObjectManager::GetInstance();
+		if (!objects->IsAlive(receiver) || !receiver->IsActive() || !objects->IsAlive(other))
+		{
+			return;
+		}
+		const auto components = receiver->GetComponents();
+		for (auto& comp : components)
+		{
+			if (auto scriptComponent = comp->Is<ScriptComponent>(); scriptComponent && scriptComponent->GetScript())
+			{
+				Script* script = scriptComponent->GetScript().get();
+				switch (phase)
+				{
+				case Phase::Enter: script->OnTriggerEnter(other); break;
+				case Phase::Stay: script->OnTriggerStay(other); break;
+				case Phase::Leave: script->OnTriggerLeave(other); break;
+				}
+			}
+			// A script may have destroyed either object
+			if (!objects->IsAlive(receiver) || !objects->IsAlive(other))
+			{
+				return;
+			}
+		}
+	};
+	auto notifyBoth = [&notify](const TriggerObjectPair& pair, Phase phase)
+	{
+		notify(pair.first, pair.second, phase);
+		notify(pair.second, pair.first, phase);
+	};
+
+	std::vector<TriggerEvent> events;
+	events.swap(m_pendingTriggers);
+	std::set<TriggerObjectPair> entered;
+	for (const auto& event : events)
+	{
+		notifyBoth(event.Objects, event.Entered ? Phase::Enter : Phase::Leave);
+		if (event.Entered)
+		{
+			entered.insert(event.Objects);
+		}
+	}
+	// Stay starts the frame after Enter. A copy, since scripts can change the scene (the map only changes during
+	// the simulation, but it stays safe if that ever changes)
+	if (m_triggerOverlaps.empty())
+	{
+		return;
+	}
+	std::vector<TriggerObjectPair> overlaps;
+	overlaps.reserve(m_triggerOverlaps.size());
+	for (const auto& [pair, count] : m_triggerOverlaps)
+	{
+		if (entered.find(pair) == entered.end())
+		{
+			overlaps.push_back(pair);
+		}
+	}
+	for (const auto& pair : overlaps)
+	{
+		notifyBoth(pair, Phase::Stay);
+	}
+}
+
+void PhysXManager::DispatchContacts()
+{
+	DispatchTriggers();
+	if (m_pendingContacts.empty())
+	{
+		return;
+	}
+	std::vector<ContactEvent> contacts;
+	contacts.swap(m_pendingContacts);
+
+	auto notify = [](GameObject* receiver, GameObject* other, float impulse, const Math::Vector3& position)
+	{
+		if (receiver == nullptr || !ObjectManager::GetInstance()->IsAlive(receiver) || !receiver->IsActive())
+		{
+			return;
+		}
+		if (other && (!ObjectManager::GetInstance()->IsAlive(other) || !other->IsActive()))
+		{
+			other = nullptr;
+		}
+		const auto components = receiver->GetComponents();
+		for (auto& comp : components)
+		{
+			if (auto scriptComponent = comp->Is<ScriptComponent>())
+			{
+				if (scriptComponent->GetScript())
+				{
+					scriptComponent->GetScript()->OnContact(other, impulse, position);
+				}
+			}
+		}
+	};
+
+	for (const auto& contact : contacts)
+	{
+		notify(contact.ObjectA, contact.ObjectB, contact.Impulse, contact.Position);
+		notify(contact.ObjectB, contact.ObjectA, contact.Impulse, contact.Position);
+	}
+}
+
+void PhysXManager::ClearContacts()
+{
+	m_pendingContacts.clear();
+	m_pendingTriggers.clear();
+	m_triggerShapePairs.clear();
+	m_triggerOverlaps.clear();
+}
+
+PxJoint* PhysXManager::CreateJoint(JointType type, PxRigidActor* actorA, PxRigidActor* actorB, const Math::Vector3& worldAnchor, const Math::Vector3& worldAxis)
+{
+	if (actorB == nullptr)
+	{
+		Logger::Error("CreateJoint needs at least one actor");
+		return nullptr;
+	}
+
+	// Build a frame where the x axis is the joint axis, PhysX revolute joints rotate around x
+	PxVec3 axis = Vector3ToPxVector3(worldAxis);
+	if (axis.magnitudeSquared() < 0.0001f)
+	{
+		axis = PxVec3(0.0f, 1.0f, 0.0f);
+	}
+	axis.normalize();
+	PxQuat rotation = PxShortestRotation(PxVec3(1.0f, 0.0f, 0.0f), axis);
+	PxTransform worldFrame(Vector3ToPxVector3(worldAnchor), rotation);
+
+	PxTransform localA = actorA ? actorA->getGlobalPose().getInverse() * worldFrame : worldFrame;
+	PxTransform localB = actorB->getGlobalPose().getInverse() * worldFrame;
+
+	PxJoint* joint = nullptr;
+	switch (type)
+	{
+	case JointType::HingeJoint:
+		joint = PxRevoluteJointCreate(*m_physics, actorA, localA, actorB, localB);
+		break;
+	case JointType::BallJoint:
+		joint = PxSphericalJointCreate(*m_physics, actorA, localA, actorB, localB);
+		break;
+	case JointType::FixedJoint:
+		joint = PxFixedJointCreate(*m_physics, actorA, localA, actorB, localB);
+		break;
+	}
+
+	if (joint)
+	{
+		m_runtimeJoints.push_back(joint);
+	}
+	return joint;
+}
+
+void PhysXManager::ReleaseRuntimeJoints()
+{
+	for (auto* joint : m_runtimeJoints)
+	{
+		joint->release();
+	}
+	m_runtimeJoints.clear();
+}
+
 void PhysXManager::TickSimulation(float deltaTime)
 {
-	static float accumulatedTime = 0.0f;
 	const float fixedTimeStep = 1.0f / 120.0f;
-	accumulatedTime += deltaTime;
+	// Avoid the spiral of death after long frames, e.g. when the window is dragged
+	deltaTime = std::min(deltaTime, 0.1f);
+	m_fixedTimeAccumulator += deltaTime;
 	m_accumulatedTime += deltaTime;
-	while (accumulatedTime >= fixedTimeStep)
+	while (m_fixedTimeAccumulator >= fixedTimeStep)
 	{
+		CpuScope("    Physics steps (each)");
 		m_scene->simulate(fixedTimeStep);
 		m_scene->fetchResults(true);
-		accumulatedTime -= fixedTimeStep;
+		m_fixedTimeAccumulator -= fixedTimeStep;
 		m_lastSimulationTick = m_accumulatedTime;
 	}
+	CpuScope("    Physics contacts + triggers");
+	DispatchContacts();
 }
 
 PxRigidActor* PhysXManager::CreateActor(PhysicsType type, const Math::Matrix& transform)
@@ -174,7 +486,7 @@ PxRigidActor* PhysXManager::CreateActor(PhysicsType type, const Math::Matrix& tr
 	{
 		newActor = physXManager->GetPhysics()->createRigidDynamic(MatrixToPxTransform(transform));
 	}
-	else if(type == PhysicsType::StaticActor)
+	else
 	{
 		newActor = physXManager->GetPhysics()->createRigidStatic(MatrixToPxTransform(transform));
 	}
@@ -222,10 +534,25 @@ PxShape* PhysXManager::CreateTriangleShape(const std::shared_ptr<Mesh>& mesh, co
 	return shape;
 }
 
+PxConvexMesh* PhysXManager::GetModelConvexMesh(const Model* model)
+{
+	std::lock_guard lock(m_convexCacheMutex);
+	auto it = m_convexMeshCache.find(model);
+	if (it != m_convexMeshCache.end())
+	{
+		return it->second;
+	}
+	PxConvexMesh* convexMesh = CreateConvexShape(const_cast<Model*>(model));
+	m_convexMeshCache[model] = convexMesh; // the cache keeps one reference for the lifetime of the program
+	return convexMesh;
+}
+
 PxShape* PhysXManager::CreateConvexTriangleShape(const std::shared_ptr<Model>& mesh, const Math::Vector3& scale)
 {
+	PxConvexMesh* convexMesh = GetModelConvexMesh(mesh.get());
+
 	PxConvexMeshGeometry convexTriGeom;
-	convexTriGeom.convexMesh = CreateConvexShape(mesh.get());
+	convexTriGeom.convexMesh = convexMesh;
 	convexTriGeom.scale.scale.x = scale.x;
 	convexTriGeom.scale.scale.y = scale.y;
 	convexTriGeom.scale.scale.z = scale.z;
@@ -233,6 +560,74 @@ PxShape* PhysXManager::CreateConvexTriangleShape(const std::shared_ptr<Model>& m
 	return shape;
 }
 
+
+void PhysXManager::DecomposeForShape(const Math::Matrix& world, physx::PxTransform& pose, Math::Vector3& scale)
+{
+	scale = world.GetScale();
+	Math::Matrix proper = world;
+	const Math::Vector3 x(world.data[0][0], world.data[0][1], world.data[0][2]);
+	const Math::Vector3 y(world.data[1][0], world.data[1][1], world.data[1][2]);
+	const Math::Vector3 z(world.data[2][0], world.data[2][1], world.data[2][2]);
+	if (x.Cross(y).Dot(z) < 0.0f)
+	{
+		for (int column = 0; column < 3; column++)
+		{
+			proper.data[0][column] = -proper.data[0][column];
+		}
+		scale.x = -scale.x;
+	}
+	pose = MatrixToPxTransform(proper);
+}
+
+PxTriangleMesh* PhysXManager::GetModelTriangleMesh(const Model* model)
+{
+	std::lock_guard lock(m_convexCacheMutex);
+	if (auto it = m_triangleMeshCache.find(model); it != m_triangleMeshCache.end())
+	{
+		return it->second;
+	}
+	// One mesh of every submesh in model space (node transforms applied like the renderer does)
+	Mesh merged("PhysicsMesh");
+	std::function<void(const SubMesh&, const Math::Matrix&)> gather = [&](const SubMesh& subMesh, const Math::Matrix& parent)
+	{
+		const Math::Matrix matrix = subMesh.m_localMatrix * parent;
+		if (subMesh.m_mesh && !subMesh.m_mesh->indices32.empty())
+		{
+			const uint32_t base = static_cast<uint32_t>(merged.vertexes.size());
+			for (const auto& vertex : subMesh.m_mesh->vertexes)
+			{
+				Mesh::Vertex transformed = vertex;
+				transformed.position = vertex.position.Transform(matrix);
+				merged.vertexes.push_back(transformed);
+			}
+			for (uint32_t index : subMesh.m_mesh->indices32)
+			{
+				merged.indices32.push_back(base + index);
+			}
+		}
+		for (const auto& child : subMesh.m_submeshes)
+		{
+			gather(child, matrix);
+		}
+	};
+	gather(model->m_root, Math::Matrix());
+	PxTriangleMesh* triangleMesh = merged.indices32.size() >= 3 ? CreatePhysxTriangleMesh(&merged) : nullptr;
+	m_triangleMeshCache[model] = triangleMesh; // kept for the lifetime of the program, like the convex meshes
+	return triangleMesh;
+}
+
+PxShape* PhysXManager::CreateModelTriangleShape(const std::shared_ptr<Model>& model, const Math::Vector3& scale)
+{
+	PxTriangleMesh* triangleMesh = GetModelTriangleMesh(model.get());
+	if (!triangleMesh)
+	{
+		return nullptr;
+	}
+	PxTriangleMeshGeometry geometry;
+	geometry.triangleMesh = triangleMesh;
+	geometry.scale.scale = PxVec3(scale.x, scale.y, scale.z);
+	return GetPhysics()->createShape(geometry, &m_defaultMaterial, 1, true, m_defaultShapeFlag);
+}
 
 PxTriangleMesh* PhysXManager::CreatePhysxTriangleMesh(Mesh* mesh) const
 {

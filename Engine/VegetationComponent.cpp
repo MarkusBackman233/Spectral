@@ -2,31 +2,69 @@
 #include "src/IMGUI/imgui.h"
 #include "iRender.h"
 #include "GameObject.h"
-#include "MathFunctions.h"
+#include "ObjectManager.h"
 #include "Mesh.h"
+#include "Model.h"
 #include "ResourceManager.h"
-#include <Editor.h>
 #include "DefaultMaterial.h"
-#include "RenderManager.h"
-#include <ShlObj.h>
-VegetationComponent::VegetationComponent(GameObject* owner)
-	: Component(owner)
+#include "Texture.h"
+#include "IOManager.h"
+#include "TimeManager.h"
+#include "TerrainComponent.h"
+#include "Logger.h"
+#include "MathFunctions.h"
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#ifdef EDITOR
+#include <Editor.h>
+#include <UndoComponent.h>
+#endif
+
+namespace
 {
-    m_model = std::make_shared<Model>();
-    m_model->m_filename = std::filesystem::path(GetOwner()->GetName()).replace_extension(IOManager::GetResourceData<ResourceType::Model>().SpectralExtension).string();
+    std::string HashText(uint64_t hash)
+    {
+        char text[24];
+        snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(hash));
+        return text;
+    }
 
-    m_model->m_root.m_mesh = std::make_shared<Mesh>("Foliage");
-    m_model->GetMaterials().push_back(ResourceManager::GetInstance()->GetResource<DefaultMaterial>("Default.material"));
-    m_model->GetMaterials().push_back(ResourceManager::GetInstance()->GetResource<DefaultMaterial>("Default.material"));
-    m_model->m_billboardBuffer = std::make_shared<BillboardVertexData>();
-    Generate();
+    // A file name from what the user typed: letters, digits, '_' and '-'
+    std::string CleanName(const std::string& name)
+    {
+        std::string clean;
+        for (char c : name)
+        {
+            if (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-')
+            {
+                clean += c;
+            }
+            else if (c == ' ')
+            {
+                clean += '_';
+            }
+        }
+        return clean;
+    }
+}
 
+VegetationComponent::VegetationComponent(GameObject* owner)
+    : Component(owner)
+    , m_settings(TreeGen::MakePreset("Oak"))
+{
 }
 
 VegetationComponent::VegetationComponent(GameObject* owner, VegetationComponent* vegetationComponent)
-	: Component(owner)
+    : Component(owner)
+    , m_settings(vegetationComponent->m_settings)
+    , m_assetFile(vegetationComponent->m_assetFile)
+    , m_assetHash(vegetationComponent->m_assetHash)
+    , m_tree(vegetationComponent->m_tree)
+    , m_model(vegetationComponent->m_model)
+    , m_builtHash(vegetationComponent->m_builtHash)
+    , m_built(vegetationComponent->m_built)
 {
-    m_model = vegetationComponent->m_model;
 }
 
 VegetationComponent::~VegetationComponent()
@@ -39,601 +77,404 @@ void VegetationComponent::Start()
 
 Json::Object VegetationComponent::SaveComponent()
 {
-
-
-
-	Json::Object object;
-
-	//object.emplace("Shape Type", (int)GetShapeType());
-
-	return std::move(object);
+    Json::Object object;
+    object.emplace("Tree", TreeGen::SaveSettings(m_settings));
+    object.emplace("Asset", m_assetFile);
+    object.emplace("AssetHash", m_assetHash);
+    return object;
 }
 
 void VegetationComponent::LoadComponent(const rapidjson::Value& object)
 {
-	//SetShape(static_cast<PhysXManager::PhysicsShape>(object["Shape Type"].GetInt()));
+    // Components saved before the tree generator have no settings and become an oak
+    m_settings = TreeGen::MakePreset("Oak");
+    if (object.HasMember("Tree") && object["Tree"].IsObject())
+    {
+        TreeGen::LoadSettings(object["Tree"], m_settings);
+    }
+    m_assetFile = object.HasMember("Asset") && object["Asset"].IsString() ? object["Asset"].GetString() : "";
+    m_assetHash = object.HasMember("AssetHash") && object["AssetHash"].IsString() ? object["AssetHash"].GetString() : "";
+    m_built = false;
+}
+
+void VegetationComponent::SetSettings(const TreeGen::TreeSettings& settings)
+{
+    m_settings = settings;
+    EnsureBuilt(true);
+}
+
+std::shared_ptr<Model> VegetationComponent::GetModel()
+{
+    EnsureBuilt(true);
+    return m_model;
+}
+
+void VegetationComponent::EnsureBuilt(bool force)
+{
+    const uint64_t hash = TreeGen::HashSettings(m_settings, false);
+    if (m_built && hash == m_builtHash)
+    {
+        return;
+    }
+    // While a slider is dragged the old tree stays up, rebuilt a few times a second
+    const float now = TimeManager::GetLifeTime();
+#ifdef EDITOR
+    if (!force && m_model && ImGui::GetCurrentContext() && ImGui::IsMouseDown(ImGuiMouseButton_Left) && now - m_lastBuildTime < 0.35f)
+    {
+        return;
+    }
+#endif
+    m_lastBuildTime = now;
+    m_built = true;
+    m_builtHash = hash;
+
+    // The saved asset while the settings still match it (loads fast, has the impostor)
+    if (!m_assetFile.empty() && m_assetHash == HashText(hash))
+    {
+        if (auto model = ResourceManager::GetInstance()->GetResource<Model>(m_assetFile, true))
+        {
+            m_model = model;
+            m_tree.reset();
+            return;
+        }
+        Logger::Warning("The tree asset {} is missing, the tree is generated instead", m_assetFile);
+    }
+    m_tree = TreeGen::BuildTree(m_settings, "Tree_" + HashText(hash), false);
+    m_model = m_tree ? m_tree->Model : nullptr;
 }
 
 void VegetationComponent::Render()
 {
-    if (m_model.get() != nullptr)
+    EnsureBuilt(false);
+    if (!m_model)
     {
-        RenderSubMesh(m_model->m_root);
-        if (m_model->m_billboardBuffer)
-        {
-            RenderManager::GetInstance()->GetInstanceManager()->AddInstance(DrawableInstance{ m_model->m_billboardBuffer, m_model->GetMaterials().back() }, GetOwner()->GetWorldMatrix());
-        }
-    }
-}
-void VegetationComponent::RenderSubMesh(const SubMesh& subMesh)
-{
-    if (subMesh.m_mesh)
-    {
-
-        auto& material = m_model->GetMaterials()[subMesh.m_materialIndex];
-        if (!material)
-        {
-            material = ResourceManager::GetInstance()->GetResource<DefaultMaterial>("Default.material");
-        }
-
-        Render::DrawInstance(subMesh.m_mesh, m_model->GetMaterials()[subMesh.m_materialIndex], subMesh.m_localMatrix * GetOwner()->GetWorldMatrix());
-    }
-
-    for (auto& subMesh : subMesh.m_submeshes)
-    {
-        RenderSubMesh(subMesh);
-    }
-}
-void VegetationComponent::Generate()
-{
-    m_model->m_root.m_mesh->vertexes.clear();
-    m_model->m_root.m_mesh->indices32.clear();
-
-    Spline baseSpline{};
-
-
-    baseSpline.m_points.push_back(Math::Vector3(0.0f, 0.0f, 0.0f));
-    baseSpline.m_points.push_back(Math::Vector3(0.0f+ Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness), 2.0f+Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness), 0.0f+Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness)));
-    baseSpline.m_points.push_back(Math::Vector3(0.0f+ Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness), 4.0f+Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness), 0.0f+Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness)));
-    baseSpline.m_points.push_back(Math::Vector3(0.0f+ Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness), 6.0f+Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness), 0.0f+Math::Random(-m_params.TrunkShapeRandomness, m_params.TrunkShapeRandomness)));
-    
-    if (m_model->m_billboardBuffer->Buffer)
-    {
-        m_model->m_billboardBuffer->Buffer.Reset();
-    }
-
-    m_model->m_billboardVertices.clear();
-
-    AddSplineToMesh(baseSpline, Math::Matrix::MakeIdentity(), m_params.TrunkBottomWidth, m_params.TrunkTopWidth,m_params.Segments, m_params.PolyCount);
-
-    
-        
-    for (int i = 0; i < m_params.NbBranches; i++)
-    {
-        float heightFraction = Math::Random(0.1f, 0.94f);
-
-        Math::Vector3 startPos = baseSpline.GetPositionAtFraction(heightFraction);
-        Math::Vector3 tangent  = baseSpline.GetTangentAtFraction(heightFraction).GetNormal();
-
-        // Build orthonormal basis around tangent
-        Math::Vector3 helper = fabs(tangent.y) < 0.99f ? Math::Vector3(0, 1, 0): Math::Vector3(1, 0, 0);
-
-        Math::Vector3 normal = tangent.Cross(helper).GetNormal();
-        Math::Vector3 binormal = tangent.Cross(normal).GetNormal();
-
-        // Random direction around the trunk
-        float angle = Math::Random(0.0f, Math::TwoPI);
-
-        Math::Vector3 outward = normal * cos(angle) + binormal * sin(angle);
-        outward += tangent*0.6f;
-        outward.Normalize();
-
-        float length = m_params.branchLength * 2.0f * (1.0f - heightFraction) * Math::Random(0.7f, 1.3f);
-
-        int nbPoints = 5;
-
-        Spline spline;
-        spline.m_points.push_back(startPos);
-
-        for (int i = 0; i < nbPoints; i++)
-        {
-            float t = static_cast<float>(i) / static_cast<float>(nbPoints);
-
-
-            float step = length * t;
-
-            float curve = t * t;
-            outward.y += curve * m_params.branchUppWeight;
-            spline.m_points.push_back(startPos + outward * step );
-        }
-        AddSplineToMesh(spline, Math::Matrix::MakeIdentity(), m_params.BranchStartWidth, m_params.BranchStartWidth * m_params.BranchWidthFalloff, 3, 4);
-
-        AddBranch(spline, m_params.BranchStartWidth * m_params.BranchWidthFalloff, m_model->m_billboardVertices, false, heightFraction);
-        AddBranch(spline, m_params.BranchStartWidth * m_params.BranchWidthFalloff, m_model->m_billboardVertices, true, heightFraction);
-    }
-
-
-
-    if (m_model->m_root.m_mesh->m_pVertexBuffer)
-    {
-        m_model->m_root.m_mesh->m_pVertexBuffer.Reset();
-    }
-    if (m_model->m_root.m_mesh->m_pIndexBuffer)
-    {
-        m_model->m_root.m_mesh->m_pIndexBuffer.Reset();
-    }
-
-    if (!m_model->m_billboardVertices.empty())
-    {
-        m_model->m_billboardBuffer->Buffer = Render::CreateVertexBuffer(Render::GetDevice(), m_model->m_billboardVertices);
-        m_model->m_billboardBuffer->NbVertices = static_cast<uint32_t>(m_model->m_billboardVertices.size());
-    }
-    m_model->m_root.m_mesh->CreateVertexAndIndexBuffer(Render::GetDevice());
-    m_model->m_root.m_mesh->CalculateBoundingBox();
-}
-
-void VegetationComponent::AddBranch(const Spline& parentSpline, float startWidth, std::vector<BillboardVertex>& leafs, bool flipped, float heigthFraction)
-{
-    if (startWidth < 0.01f)
-    {
-        if (flipped)
-        {
-            BillboardVertex leaf;
-            leaf.Position = parentSpline.GetPositionAtFraction(1.0f);
-            leaf.Size = m_params.leafSize * Math::Random(0.7f,1.3f);
-
-            leafs.push_back(leaf);
-        }
         return;
     }
-
-    Math::Vector3 startPos = parentSpline.GetPositionAtFraction(1.0f);
-    Math::Vector3 tangent = parentSpline.GetTangentAtFraction(0.9f).GetNormal();
-
-    // Build orthonormal basis around tangent
-    Math::Vector3 helper = fabs(tangent.y) < 0.99f ? Math::Vector3(0, 1, 0) : Math::Vector3(1, 0, 0);
-
-    Math::Vector3 normal = tangent.Cross(helper).GetNormal();
-    Math::Vector3 binormal = tangent.Cross(normal).GetNormal();
-
-    // Random direction around the trunk
-    //float angle = Math::Random(0.0f, Math::TwoPI);
-    float angle = flipped ? Math::PI : 0.0f;
-
-    angle += Math::Random(-m_params.BranchRandomDirection, m_params.BranchRandomDirection);
-
-
-    Math::Vector3 outward = normal * cos(angle) + binormal * sin(angle);
-
-    outward += tangent;
-    outward.y += heigthFraction*0.3f;
-
-    outward.Normalize();
-
-    float length = m_params.branchLength * Math::Random(0.7f, 1.3f);
-
-
-    Spline spline;
-    spline.m_points.push_back(startPos);
-
-    int nbPoints = 5;
-
-
-    Math::Vector3 bendDirection(Math::Random(-1.0f, 1.0f), Math::Random(-1.0f, 1.0f), Math::Random(-1.0f, 1.0f));
-    bendDirection.Normalize();
-    float bendStrength = length * 0.5f;
-
-    for (int i = 1; i <= nbPoints; i++)
+    const Math::Matrix& world = GetOwner()->GetWorldMatrix();
+    const Math::Vector3 scale = world.GetScale();
+    const float largestScale = std::max(scale.x, std::max(scale.y, scale.z));
+    const float distance = (world.GetPosition() - Render::GetCameraPosition()).Length();
+    auto& materials = m_model->GetMaterials();
+    // Inside a fade band both LODs draw, their shaders dither them into each other
+    for (int lod = 0; lod < m_model->GetLodCount(); lod++)
     {
-        float t = static_cast<float>(i) / static_cast<float>(nbPoints);
-
-        // Main branch direction
-        Math::Vector3 pos = startPos + outward * (length * t);
-
-        // Curved bend
-        float curve = t * t;
-
-        pos += bendDirection * curve * bendStrength;
-
-        spline.m_points.push_back(pos);
-    }
-
-
-    float endWidth = startWidth * m_params.BranchWidthFalloff;
-
-    AddSplineToMesh(spline, Math::Matrix::MakeIdentity(), startWidth, endWidth,4,5);
-
-
-
-    AddBranch(spline, endWidth,leafs, false, heigthFraction);
-    AddBranch(spline, endWidth,leafs, true, heigthFraction);
-}
-
-void VegetationComponent::AddSplineToMesh(
-    const Spline& spline,
-    const Math::Matrix& localPose,
-    float startWidth,
-    float endWidth
-    , int segments, int columns)
-{
-    Math::Vector3 previousPoint =
-        spline.GetPositionAtFraction(0.0f);
-
-    Math::Vector3 previousRight;
-    Math::Vector3 forward;
-
-    bool firstFrame = true;
-
-    for (int i = 0; i < segments; i++)
-    {
-        float fraction =
-            static_cast<float>(i) /
-            static_cast<float>(segments - 1);
-
-        Math::Vector3 point =
-            spline.GetPositionAtFraction(fraction);
-
-        if (i == 0)
+        if (distance < m_model->GetLodDrawStart(lod, largestScale) || distance >= m_model->GetLodDrawEnd(lod, largestScale))
         {
-            forward =
-                spline.GetPositionAtFraction(0.01f) - point;
-            forward = forward.GetNormal();
-        }
-        else
-        {
-            forward =
-                (point - previousPoint).GetNormal();
-        }
-
-        float radius =
-            std::lerp(startWidth, endWidth, fraction);
-
-        Math::Vector3 right;
-        Math::Vector3 up;
-
-        if (firstFrame)
-        {
-            Math::Vector3 worldUp(0, 1, 0);
-
-            if (fabs(forward.Dot(worldUp)) > 0.99f)
-                worldUp = Math::Vector3(1, 0, 0);
-
-            right =
-                worldUp.Cross(forward).GetNormal();
-
-            up =
-                forward.Cross(right).GetNormal();
-
-            previousRight = right;
-            firstFrame = false;
-        }
-        else
-        {
-            up =
-                forward.Cross(previousRight).GetNormal();
-
-            right =
-                up.Cross(forward).GetNormal();
-
-            previousRight = right;
-        }
-
-        int ringStart =
-            static_cast<int>(m_model->m_root.m_mesh->vertexes.size());
-
-        for (int j = 0; j < columns; ++j)
-        {
-            float angle =
-                (static_cast<float>(j) / columns) *
-                Math::TwoPI;
-
-            float cs = cosf(angle);
-            float sn = sn = sinf(angle);
-
-            Math::Vector3 normal =
-                (right * cs + up * sn).GetNormal();
-
-            Math::Vector3 position =
-                point + normal * radius;
-
-            Mesh::Vertex vertex{};
-            vertex.position = position.Transform(localPose);
-            vertex.normal = normal.TransformNormal(localPose);
-            vertex.tangent = forward.TransformNormal(localPose);
-            vertex.uv = Math::Vector2(
-                static_cast<float>(j) / (columns - 1),
-                fraction * 6.0f);
-            m_model->m_root.m_mesh->vertexes.push_back(vertex);
-        }
-
-        if (i > 0)
-        {
-            int currentStart = ringStart;
-            int previousStart = ringStart - columns;
-
-            for (int j = 0; j < columns; ++j)
-            {
-                int next = (j + 1) % columns;
-
-                uint32_t i0 = currentStart + j;
-                uint32_t i1 = currentStart + next;
-
-                uint32_t i2 = previousStart + j;
-                uint32_t i3 = previousStart + next;
-
-                m_model->m_root.m_mesh->indices32.push_back(i0);
-                m_model->m_root.m_mesh->indices32.push_back(i1);
-                m_model->m_root.m_mesh->indices32.push_back(i2);
-
-                m_model->m_root.m_mesh->indices32.push_back(i1);
-                m_model->m_root.m_mesh->indices32.push_back(i3);
-                m_model->m_root.m_mesh->indices32.push_back(i2);
-            }
-        }
-
-        previousPoint = point;
-    }
-}
-
-void VegetationComponent::DrawSpline(const Spline& spline, const Math::Matrix& matrix, float maxWidth, float minWidth)
-{
-
-
-    Math::Vector3 previousPoint;
-
-    for (int i = 0; i < m_params.Segments; i++)
-    {
-        float fraction = static_cast<float>(i) / static_cast<float>(m_params.Segments - 1);
-        Math::Vector3 point = spline.GetPositionAtFraction(fraction).Transform(matrix);
-        if (i == 0)
-        {
-            previousPoint = point;
             continue;
         }
-        Math::Vector3 forward = (previousPoint - point).GetNormal();
-        float radius = std::lerp(maxWidth, minWidth, fraction);
-
-        Math::Vector3 previousCirclePoint;
-        Math::Vector3 worldUp(0.0f, 1.0f, 0.0f);
-
-        if (fabs(forward.Dot(worldUp)) > 0.99f)
+        for (const SubMesh& child : m_model->GetLodRoot(lod).m_submeshes)
         {
-            worldUp = Math::Vector3(1.0f, 0.0f, 0.0f);
-        }
-
-        Math::Vector3 right = worldUp.Cross(forward).GetNormal();
-
-        Math::Vector3 up = forward.Cross(right).GetNormal();
-
-
-
-        int polyCount = m_params.PolyCount;
-
-        for (int j = 0; j <= polyCount; ++j)
-        {
-            float angle =(static_cast<float>(j) / polyCount)* 2.0f* 3.14159265f;
-
-            float cs = cosf(angle);
-            float sn = sinf(angle);
-
-            Math::Vector3 offset = right * cs * radius +up * sn * radius;
-
-            Math::Vector3 circlePoint = point + offset;
-
-            if (j > 0)
+            if (child.m_mesh && child.m_materialIndex < materials.size() && materials[child.m_materialIndex])
             {
-                Render::DrawLine(previousCirclePoint,circlePoint);
+                Render::DrawInstance(child.m_mesh, materials[child.m_materialIndex], child.m_localMatrix * world);
             }
-
-            previousCirclePoint = circlePoint;
         }
-        previousPoint = point;
     }
 }
 
+std::filesystem::path VegetationComponent::GetTreeFolder(const std::string& name)
+{
+    return IOManager::ProjectDirectory / "Vegetation" / "Trees" / name;
+}
 
-
-
+std::string VegetationComponent::SaveAsset(const std::string& name)
+{
+    const std::string clean = CleanName(name);
+    if (clean.empty())
+    {
+        Logger::Warning("A tree asset needs a name");
+        return {};
+    }
+    const std::string file = TreeGen::SaveTreeAsset(m_settings, GetTreeFolder(clean), clean);
+    if (!file.empty())
+    {
+        m_assetFile = file;
+        m_assetHash = HashText(TreeGen::HashSettings(m_settings, false));
+        m_built = false;
+    }
+    return file;
+}
 
 #ifdef EDITOR
 void VegetationComponent::ComponentEditor()
 {
-
+    using namespace TreeGen;
+    TreeSettings& s = m_settings;
     bool changed = false;
+
+    // ---- Preset and seed
+    const auto& presets = GetPresetNames();
+    if (ImGui::BeginCombo("Preset", s.Preset.c_str()))
     {
-        ImGui::Text("Trunk Material");
-        if (m_model->GetMaterials()[0])
+        for (const std::string& preset : presets)
         {
-            ImGui::Text(m_model->GetMaterials()[0]->GetFilename().c_str());
-            ImGui::Image(ThumbnailManager::GetThumbnail(m_model->GetMaterials()[0].get())->GetSRV(), Editor::GetInstance()->GetDefaultTextureSize());
-
+            if (ImGui::Selectable(preset.c_str(), preset == s.Preset))
+            {
+                const uint32_t seed = s.Seed;
+                s = MakePreset(preset);
+                s.Seed = seed;
+                changed = true;
+            }
         }
-        else
-        {
-            ImGui::Text("Default Material");
-            ImGui::Image(ThumbnailManager::GetThumbnail(ResourceManager::GetInstance()->GetResource<DefaultMaterial>("Default.material").get())->GetSRV(), Editor::GetInstance()->GetDefaultTextureSize());
-        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("Starting points: every value below can be changed");
+    int seed = static_cast<int>(s.Seed);
+    if (ImGui::InputInt("Seed", &seed))
+    {
+        s.Seed = static_cast<uint32_t>(std::max(seed, 0));
+        changed = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("New"))
+    {
+        s.Seed = static_cast<uint32_t>(Math::Random(1.0f, 999999.0f));
+        changed = true;
+    }
+    ImGui::SetItemTooltip("Another tree of the same kind");
 
-        if (Editor::GetInstance()->GetDropResource(m_model->GetMaterials()[0]))
+    if (ImGui::CollapsingHeader("Trunk", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        changed |= ImGui::DragFloat("Height", &s.Height, 0.05f, 0.3f, 60.0f, "%.2f m");
+        changed |= ImGui::DragFloat("Trunk Radius", &s.TrunkRadius, 0.002f, 0.01f, 3.0f, "%.3f m");
+        changed |= ImGui::SliderFloat("Taper", &s.TrunkTaper, 0.01f, 1.0f);
+        ImGui::SetItemTooltip("Radius at the top as a share of the base");
+        changed |= ImGui::SliderFloat("Root Flare", &s.RootFlare, 0.0f, 2.0f);
+        changed |= ImGui::SliderFloat("Wobble", &s.TrunkWobble, 0.0f, 1.5f);
+        changed |= ImGui::SliderFloat("Lean", &s.Lean, 0.0f, 0.5f);
+        changed |= ImGui::SliderInt("Stems", &s.Stems, 1, 16);
+        ImGui::SetItemTooltip("More than one for bushes: stems from the ground leaning outwards");
+        if (s.Stems > 1)
         {
-            changed |= true;
+            changed |= ImGui::SliderFloat("Stem Spread", &s.StemSpread, 0.0f, 80.0f, "%.0f deg");
         }
     }
+    if (ImGui::CollapsingHeader("Crown and Branches", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        ImGui::Text("Leaf Material");
-        if (m_model->GetMaterials()[1])
+        int crown = static_cast<int>(s.Crown);
+        const char* crownNames[] = { GetCrownShapeName(CrownShape::Conical), GetCrownShapeName(CrownShape::Rounded),
+            GetCrownShapeName(CrownShape::Columnar), GetCrownShapeName(CrownShape::Spreading) };
+        if (ImGui::Combo("Crown Shape", &crown, crownNames, IM_ARRAYSIZE(crownNames)))
         {
-            ImGui::Text(m_model->GetMaterials()[1]->GetFilename().c_str());
-            ImGui::Image(ThumbnailManager::GetThumbnail(m_model->GetMaterials()[1].get())->GetSRV(), Editor::GetInstance()->GetDefaultTextureSize());
-
+            s.Crown = static_cast<CrownShape>(crown);
+            changed = true;
         }
-        else
+        changed |= ImGui::SliderFloat("Crown Start", &s.CrownStart, 0.0f, 0.95f);
+        ImGui::SetItemTooltip("Branches start at this share of the height");
+        changed |= ImGui::SliderFloat("Towards Light", &s.Upward, -0.5f, 1.0f);
+        changed |= ImGui::SliderInt("Branch Levels", &s.Levels, 1, 3);
+        for (int i = 0; i < s.Levels; i++)
         {
-            ImGui::Text("Default Material");
-            ImGui::Image(ThumbnailManager::GetThumbnail(ResourceManager::GetInstance()->GetResource<DefaultMaterial>("Default.material").get())->GetSRV(), Editor::GetInstance()->GetDefaultTextureSize());
-        }
-
-        if (Editor::GetInstance()->GetDropResource(m_model->GetMaterials()[1]))
-        {
-            changed |= true;
+            ImGui::PushID(i);
+            if (ImGui::TreeNode("Level", "Level %d%s", i + 1, i == 0 ? " (on the trunk)" : ""))
+            {
+                BranchLevel& l = s.Branches[i];
+                changed |= ImGui::SliderInt("Count", &l.Count, 0, i == 0 ? 200 : 40);
+                ImGui::SetItemTooltip(i == 0 ? "Branches on each trunk" : "Branches on an average length parent");
+                changed |= ImGui::SliderFloat("Length", &l.Length, 0.02f, 1.2f);
+                ImGui::SetItemTooltip(i == 0 ? "Share of the tree's height" : "Share of the parent's length");
+                changed |= ImGui::SliderFloat("Angle", &l.Angle, 0.0f, 130.0f, "%.0f deg");
+                changed |= ImGui::SliderFloat("Thickness", &l.Radius, 0.05f, 1.0f);
+                changed |= ImGui::SliderFloat("Gravity", &l.Gravity, -1.0f, 1.5f);
+                ImGui::SetItemTooltip("Positive droops, negative curves up");
+                changed |= ImGui::SliderFloat("Wobble", &l.Wobble, 0.0f, 1.5f);
+                if (i > 0)
+                {
+                    changed |= ImGui::SliderFloat("Start", &l.Start, 0.0f, 0.95f);
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
         }
     }
-    ImGui::Separator();
-
-
-    ImGui::SliderFloat("Trunk Bottom Width",&m_params.TrunkBottomWidth,0.1f, 10.0f);
-
-    ImGui::SliderFloat("Trunk Top Width",&m_params.TrunkTopWidth,0.01f, 5.0f);
-
-    ImGui::SliderFloat("Trunk Shape Randomness",&m_params.TrunkShapeRandomness,0.01f, 5.0f);
-
-    ImGui::SliderInt("Number of Branches",&m_params.NbBranches,0, 200);
-
-    ImGui::SliderFloat("branch Length",&m_params.branchLength,0.001f, 1.0f);
-    ImGui::SliderFloat("Branch Start Width",&m_params.BranchStartWidth,0.001f, 1.0f);
-
-    ImGui::SliderFloat("Branch Branch Width Falloff",&m_params.BranchWidthFalloff,0.001f, 0.95f);
-    ImGui::SliderFloat("Branch Random Direction",&m_params.BranchRandomDirection,0.001f, 0.95f);
-    ImGui::SliderFloat("branch Upp Weight",&m_params.branchUppWeight,0.001f, 2.95f);
-    ImGui::SliderFloat("leaf Size",&m_params.leafSize,0.001f, 2.95f);
-
-    ImGui::SliderInt("Poly Count",&m_params.PolyCount,0, 200);
-    ImGui::SliderInt("Segment Count",&m_params.Segments,0, 200);
-
-    if (ImGui::Button("Regenerate"))
+    if (ImGui::CollapsingHeader("Leaves", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        Generate();
-    }
-    static bool m_showSavePopup = false;
-    static char m_saveNameBuffer[256] = "model";;
-
-    if (ImGui::BeginPopupModal("SaveModelPopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
-    {
-        ImGui::Text("Enter file name:");
-
-        ImGui::InputText("##filename", m_saveNameBuffer, sizeof(m_saveNameBuffer));
-
-        ImGui::Separator();
-
-        if (ImGui::Button("Save"))
+        int leaves = static_cast<int>(s.Leaves);
+        const char* leafNames[] = { GetLeafStyleName(LeafStyle::Broadleaf), GetLeafStyleName(LeafStyle::Round),
+            GetLeafStyleName(LeafStyle::Needles), GetLeafStyleName(LeafStyle::Small) };
+        if (ImGui::Combo("Leaf Type", &leaves, leafNames, IM_ARRAYSIZE(leafNames)))
         {
-            std::filesystem::path finalPath =Editor::GetInstance()->GetAssetBrowser()->m_currentOpenFolder / m_saveNameBuffer;
-
-            finalPath.replace_extension(IOManager::GetResourceData<ResourceType::Model>().SpectralExtension);
-            m_model->m_filename = finalPath.filename().string();
-            m_model->SetPath(finalPath);
-            m_model->CalculateBoundingBox();
-            ResourceManager::GetInstance()->AddResource<Model>(m_model);
-            m_model->Save();
-            Editor::GetInstance()->GetAssetBrowser()->RefreshFolder();
-            ImGui::CloseCurrentPopup();
-            m_showSavePopup = false;
+            s.Leaves = static_cast<LeafStyle>(leaves);
+            changed = true;
         }
-
-        ImGui::SameLine();
-
-        if (ImGui::Button("Cancel"))
-        {
-            ImGui::CloseCurrentPopup();
-            m_showSavePopup = false;
-        }
-
-        ImGui::EndPopup();
+        changed |= ImGui::DragFloat("Card Size", &s.LeafSize, 0.005f, 0.05f, 3.0f, "%.2f m");
+        changed |= ImGui::SliderFloat("Density", &s.LeafDensity, 0.0f, 4.0f);
+        changed |= ImGui::ColorEdit3("Leaf Color", &s.LeafColor.x);
+        changed |= ImGui::SliderFloat("Color Variation", &s.LeafColorVariation, 0.0f, 1.0f);
+        changed |= ImGui::SliderFloat("Autumn", &s.Autumn, 0.0f, 1.0f);
+        ImGui::SetItemTooltip("Share of the leaves turned yellow, orange or red");
+        changed |= ImGui::SliderFloat("Translucency", &s.Translucency, 0.0f, 1.0f);
     }
-    if (ImGui::Button("Save As"))
+    if (ImGui::CollapsingHeader("Bark"))
     {
-        m_showSavePopup = true;
-        ImGui::OpenPopup("SaveModelPopup");
+        int bark = static_cast<int>(s.Bark);
+        const char* barkNames[] = { GetBarkStyleName(BarkStyle::Furrowed), GetBarkStyleName(BarkStyle::Plated),
+            GetBarkStyleName(BarkStyle::Birch), GetBarkStyleName(BarkStyle::Smooth) };
+        if (ImGui::Combo("Bark Type", &bark, barkNames, IM_ARRAYSIZE(barkNames)))
+        {
+            s.Bark = static_cast<BarkStyle>(bark);
+            changed = true;
+        }
+        changed |= ImGui::ColorEdit3("Bark Color", &s.BarkColor.x);
+        changed |= ImGui::SliderFloat("Tiling", &s.BarkTiling, 1.0f, 8.0f, "%.0f");
+        ImGui::SetItemTooltip("Texture repeats around the trunk");
+        changed |= ImGui::SliderFloat("Moss", &s.Moss, 0.0f, 1.0f);
+    }
+    if (ImGui::CollapsingHeader("Your Own Textures"))
+    {
+        ImGui::TextWrapped("Drop textures from the asset browser to replace the generated ones (Fab, Megascans, your own). "
+            "Normal maps DirectX style. Leaves: clusters with the stem at the bottom middle, cut out in the alpha or an opacity map.");
+        const auto slot = [&](const char* label, std::string& file)
+        {
+            ImGui::PushID(label);
+            std::shared_ptr<Texture> dropped;
+            ImGui::Button(file.empty() ? "Generated" : file.c_str(), ImVec2(ImGui::GetContentRegionAvail().x * 0.6f, 0.0f));
+            if (Editor::GetInstance()->GetDropResource(dropped) && dropped)
+            {
+                file = dropped->GetFilename();
+                changed = true;
+            }
+            ImGui::SameLine();
+            ImGui::TextUnformatted(label);
+            if (!file.empty())
+            {
+                ImGui::SameLine();
+                if (ImGui::SmallButton("x"))
+                {
+                    file.clear();
+                    changed = true;
+                }
+            }
+            ImGui::PopID();
+        };
+        slot("Bark Albedo", s.BarkAlbedoFile);
+        slot("Bark Normal", s.BarkNormalFile);
+        slot("Leaf Albedo", s.LeafAlbedoFile);
+        slot("Leaf Normal", s.LeafNormalFile);
+        slot("Leaf Opacity", s.LeafOpacityFile);
+        if (!s.LeafAlbedoFile.empty())
+        {
+            changed |= ImGui::SliderInt("Clusters Per Side", &s.LeafAtlasCells, 1, 4);
+            ImGui::SetItemTooltip("1 = the texture is one leaf cluster, 2 = a 2x2 atlas of clusters...");
+        }
+    }
+    if (ImGui::CollapsingHeader("Wind"))
+    {
+        ImGui::TextDisabled("Meters at wind strength 1 (Scene Settings > Wind and Weather)");
+        changed |= ImGui::SliderFloat("Trunk Bend", &s.TrunkBend, 0.0f, 2.0f, "%.2f m");
+        changed |= ImGui::SliderFloat("Branch Sway", &s.BranchSway, 0.0f, 1.0f, "%.2f m");
+        changed |= ImGui::SliderFloat("Leaf Flutter", &s.LeafFlutter, 0.0f, 0.2f, "%.3f m");
+    }
+    if (ImGui::CollapsingHeader("Optimization (LODs)"))
+    {
+        changed |= ImGui::DragFloat4("LOD Distances", s.LodDistances, 1.0f, 1.0f, 5000.0f, "%.0f m");
+        ImGui::SetItemTooltip("Where LOD 0, LOD 1, LOD 2 and the impostor end (meters for the tree at scale 1).\n"
+            "Larger copies switch later. Beyond the last one the tree isn't drawn");
+        changed |= ImGui::Checkbox("Impostor", &s.Impostor);
+        ImGui::SetItemTooltip("The tree photographed from 8 sides on a camera facing quad for the far distance.\n"
+            "Baked when the asset is saved; the tree in the scene ends at LOD 2 until then");
+        const int sizes[] = { 512, 1024, 2048 };
+        const char* sizeNames[] = { "512", "1024", "2048" };
+        int sizeIndex = s.TextureSize <= 512 ? 0 : s.TextureSize <= 1024 ? 1 : 2;
+        if (ImGui::Combo("Texture Size", &sizeIndex, sizeNames, 3))
+        {
+            s.TextureSize = sizes[sizeIndex];
+            changed = true;
+        }
+        if (m_tree)
+        {
+            ImGui::TextDisabled("Triangles: %d / %d / %d, built in %.2f s", m_tree->Triangles[0], m_tree->Triangles[1], m_tree->Triangles[2], m_tree->BuildSeconds);
+        }
+        else if (m_model)
+        {
+            ImGui::TextDisabled("Drawn from the saved asset %s", m_model->GetFilename().c_str());
+        }
+    }
+
+    // ---- Asset
+    ImGui::SeparatorText("Asset");
+    if (m_assetName[0] == '\0')
+    {
+        const std::string suggestion = CleanName(m_assetFile.empty() ? s.Preset + "_" + std::to_string(s.Seed) : std::filesystem::path(m_assetFile).stem().string());
+        snprintf(m_assetName, sizeof(m_assetName), "%s", suggestion.c_str());
+    }
+    ImGui::InputText("Name", m_assetName, sizeof(m_assetName));
+    const bool upToDate = !m_assetFile.empty() && m_assetHash == HashText(HashSettings(s, false));
+    if (ImGui::Button(upToDate ? "Save Tree Asset (saved)" : "Save Tree Asset"))
+    {
+        SaveAsset(m_assetName);
+        changed = true;
+    }
+    ImGui::SetItemTooltip("Writes Vegetation/Trees/<Name>/: the model with its LODs and impostor, materials and textures.\n"
+        "The terrain's detail brush paints it, a mesh component shows it");
+    if (!m_assetFile.empty())
+    {
+        ImGui::TextDisabled("%s%s", m_assetFile.c_str(), upToDate ? "" : " (older settings)");
+    }
+
+    // Puts the saved tree into every terrain's detail list, ready for the brush
+    std::vector<std::shared_ptr<TerrainComponent>> terrains;
+    for (const auto& object : ObjectManager::GetMainInstance()->GetGameObjects())
+    {
+        if (auto terrain = object->GetComponentOfType<TerrainComponent>())
+        {
+            terrains.push_back(terrain);
+        }
+    }
+    if (!terrains.empty() && ImGui::Button("Add To Terrain Details"))
+    {
+        if (!upToDate)
+        {
+            SaveAsset(m_assetName);
+            changed = true;
+        }
+        auto model = m_assetFile.empty() ? nullptr : ResourceManager::GetInstance()->GetResource<Model>(m_assetFile, true);
+        for (const auto& terrain : terrains)
+        {
+            if (!model)
+            {
+                break;
+            }
+            auto& details = terrain->GetDetailTypes();
+            const bool present = std::any_of(details.begin(), details.end(), [&model](const TerrainDetailType& d) { return d.Model == model; });
+            if (present)
+            {
+                continue;
+            }
+            const std::string before = UndoComponent::SaveState(terrain.get());
+            TerrainDetailType detail;
+            detail.Model = model;
+            // Trees stand apart, bushes closer. The model's last LOD distance is how far it is drawn
+            detail.MinSpacing = std::max(1.0f, s.Height * 0.25f);
+            detail.Density = s.Height > 4.0f ? 1.5f : 6.0f;
+            detail.Sink = std::min(0.3f, s.Height * 0.04f) * 0.5f;
+            detail.SlopeMax = 35.0f;
+            detail.CullDistance = model->HasLods() ? model->m_lodDistances.back() : detail.CullDistance;
+            details.push_back(detail);
+            Editor::GetInstance()->AddUndoAction(UndoComponent::Changed(terrain->GetOwner(), terrain.get(), before));
+            Logger::Info("Added {} to the details of {}", model->GetFilename(), terrain->GetOwner()->GetName());
+        }
+    }
+    if (!terrains.empty())
+    {
+        ImGui::SetItemTooltip("Saves the tree if needed and adds it to the terrain's Details, paint it with the detail brush");
+    }
+    if (ImGui::Button("Save All Presets As Assets"))
+    {
+        // One of each preset in Vegetation/Trees, for the terrain's detail brush
+        for (const std::string& preset : presets)
+        {
+            const std::string name = CleanName(preset);
+            TreeGen::SaveTreeAsset(MakePreset(preset), GetTreeFolder(name), name);
+        }
+        Editor::GetInstance()->GetAssetBrowser()->RefreshFolder();
+    }
+    ImGui::SetItemTooltip("Writes every preset (seed 1) to Vegetation/Trees/<Preset>");
+
+    if (changed)
+    {
+        // Rebuilt in Render, throttled while a slider is dragged
+        m_built = m_built && TreeGen::HashSettings(m_settings, false) == m_builtHash;
     }
 }
 #endif // EDITOR
-
-Math::Vector3 Spline::GetPositionAtFraction(float fraction) const
-{
-    if (m_points.size() < 2)
-    {
-        return Math::Vector3(0.0f);
-    }
-
-    fraction = std::clamp(fraction, 0.000f, 1.0f);
-
-    float wholePart = fraction * static_cast<float>(m_points.size()-1);
-    int i = static_cast<int>(std::floor(fraction * static_cast<float>(m_points.size() - 1)));
-
-
-    float fractionalPart = wholePart - static_cast<float>(i);
-
-    size_t i0 = (i == 0) ? 0 : i - 1;
-    size_t i1 = i;
-    size_t i2 = i + 1;
-    size_t i3 = (i + 2 >= m_points.size()) ? m_points.size() - 1 : i + 2;
-
-
-    if (i == m_points.size() || i2 == m_points.size())
-    {
-        return m_points.back();
-    }
-
-    const auto p0 = m_points[i0];
-    const auto p1 = m_points[i1];
-    const auto p2 = m_points[i2];
-    const auto p3 = m_points[i3];
-
-
-    return CatmullRom(p0, p1, p2, p3, fractionalPart);
-}
-
-Math::Vector3 Spline::GetTangentAtFraction(float fraction) const
-{
-    fraction = std::clamp(fraction, 0.000f, 1.0f);
-
-    float wholePart = fraction * static_cast<float>(m_points.size() - 1);
-    int i = static_cast<int>(std::floor(fraction * static_cast<float>(m_points.size() - 1)));
-
-
-    float fractionalPart = wholePart - static_cast<float>(i);
-
-    size_t i0 = (i == 0) ? 0 : i - 1;
-    size_t i1 = i;
-    size_t i2 = i + 1;
-    size_t i3 = (i + 2 >= m_points.size()) ? m_points.size() - 1 : i + 2;
-
-    const auto p0 = m_points[i0];
-    const auto p1 = m_points[i1];
-    const auto p2 = m_points[i2];
-    const auto p3 = m_points[i3];
-
-
-    return CatmullRomTangent(p0, p1, p2, p3, fractionalPart);
-}
-
-Math::Vector3 Spline::CatmullRom(const Math::Vector3& p0, const Math::Vector3& p1, const Math::Vector3& p2, const Math::Vector3& p3, float t) const
-{
-    float t2 = t * t;
-    float t3 = t2 * t;
-
-    return 0.5f * (
-        (2.0f * p1) +
-        (-p0 + p2) * t +
-        (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2 +
-        (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3
-        );
-}
-Math::Vector3 Spline::CatmullRomTangent(
-    const Math::Vector3& p0,
-    const Math::Vector3& p1,
-    const Math::Vector3& p2,
-    const Math::Vector3& p3,
-    float t) const
-{
-    float t2 = t * t;
-
-    Math::Vector3 tangent =
-        0.5f * (
-            (-p0 + p2) +
-            (2.0f * (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3)) * t +
-            (3.0f * (-p0 + 3.0f * p1 - 3.0f * p2 + p3)) * t2
-            );
-
-    return tangent.GetNormal();
-}

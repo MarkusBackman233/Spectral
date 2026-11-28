@@ -1,44 +1,25 @@
 #pragma once
 #include "Component.h"
-#include "Vector3.h"
-#include "Matrix.h"
+#include "TreeGenerator.h"
+#include <filesystem>
+#include <memory>
+#include <string>
 
-#include "BillboardRenderer.h"
-
-class Mesh;
 class Model;
-class DefaultMaterial;
-struct SubMesh;
 
-
-
-struct Spline
-{
-	std::vector<Math::Vector3> m_points;
-
-	Math::Vector3 GetPositionAtFraction(float fraction) const;
-	Math::Vector3 GetTangentAtFraction(float fraction) const;
-private:
-
-	Math::Vector3 CatmullRom(const Math::Vector3& p0, const Math::Vector3& p1, const Math::Vector3& p2, const Math::Vector3& p3, float t) const;
-
-	Math::Vector3 CatmullRomTangent(const Math::Vector3& p0, const Math::Vector3& p1, const Math::Vector3& p2, const Math::Vector3& p3, float t) const;
-
-};
-
+// A procedural tree or bush (TreeGenerator): the object's tree is grown from its settings and seed, drawn with
+// automatic LODs, bends in the scene's wind and takes rain and snow. "Save Tree Asset" writes it as a model with its
+// materials and textures (plus the impostor for the far distance), which the terrain's detail brush paints and mesh
+// components show. Docs/Vegetation.md
 class VegetationComponent :
 	public Component
 {
 public:
-
-
 	VegetationComponent(GameObject* owner);
 	VegetationComponent(GameObject* owner, VegetationComponent* vegetationComponent);
 	Component::Type GetComponentType() override { return Component::Type::Vegetation; };
 	~VegetationComponent();
 	void Start() override;
-	//void Reset() override;
-	//void Update(float deltaTime) override;
 
 	Json::Object SaveComponent() override;
 	void LoadComponent(const rapidjson::Value& object) override;
@@ -48,43 +29,32 @@ public:
 
 	void Render() override;
 
+	const TreeGen::TreeSettings& GetSettings() const { return m_settings; }
+	void SetSettings(const TreeGen::TreeSettings& settings);
+	// The drawn model (generated, or the saved asset while it matches the settings). Builds it when needed
+	std::shared_ptr<Model> GetModel();
+	// Writes the tree as files into <project>/Vegetation/Trees/<name> and uses them from then on. Returns the model
+	// file name, empty on failure
+	std::string SaveAsset(const std::string& name);
+	const std::string& GetAssetFile() const { return m_assetFile; }
+	// The folder trees are saved to
+	static std::filesystem::path GetTreeFolder(const std::string& name);
 
 private:
-	void RenderSubMesh(const SubMesh& subMesh);
+	void EnsureBuilt(bool force);
 
-	void Generate();
+	TreeGen::TreeSettings m_settings;
+	// The saved asset (Save Tree Asset), used instead of generating while the settings still hash to m_assetHash
+	std::string m_assetFile;
+	std::string m_assetHash;
 
-	void AddSplineToMesh(const Spline& spline, const Math::Matrix& localPose, float startWidth, float endWidth, int segments, int columns);
-
+	std::shared_ptr<TreeGen::TreeAsset> m_tree;
 	std::shared_ptr<Model> m_model;
+	uint64_t m_builtHash = 0;
+	bool m_built = false;
+	float m_lastBuildTime = -1.0f;
 
-
-	Math::Vector3 CatmullRom(const Math::Vector3& p0, const Math::Vector3& p1, const Math::Vector3& p2, const Math::Vector3& p3, float t);
-
-	void DrawSpline(const Spline& spline, const Math::Matrix& matrix, float maxWidth, float minWidth);
-
-	void AddBranch(const Spline& parentSpline, float startWidth, std::vector<BillboardVertex>& leafs, bool flipped, float heigthFraction);
-
-	struct TreeParams
-	{
-		float TrunkBottomWidth = 0.3f;
-		float TrunkTopWidth = 0.01f;
-		float TrunkShapeRandomness = 0.3f;
-
-		int NbBranches = 30;
-		int PolyCount = 12;
-		int Segments = 12;
-
-		float BranchStartWidth = 0.05f;
-		float BranchWidthFalloff = 0.5f;
-		float BranchRandomDirection = 0.5f;
-
-		float branchLength = 0.5f;
-
-		float branchUppWeight = 0.2f;
-
-		float leafSize = 1.0f;
-	} m_params;
-	InstanceManager::InstanceData m_instData;
+#ifdef EDITOR
+	char m_assetName[64] = "";
+#endif
 };
-

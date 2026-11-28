@@ -11,6 +11,8 @@ void InputManager::Update()
 {
 	m_mouseMovementDeltaLastFrame = m_mouseMovementDelta;
 	m_mouseMovementDelta = Math::Vector2(0.0f, 0.0f);
+	m_mouseWheelLastFrame = m_mouseWheel;
+	m_mouseWheel = 0.0f;
 	for (auto& [key, state] : m_updatedKeyStates)
 	{
 		switch (state)
@@ -50,12 +52,35 @@ void InputManager::Update()
 		}
 	}
 	m_bufferedKeyStates.clear();
+	for (InputId key : m_pendingReleases)
+	{
+		m_bufferedKeyStates[key] = KeyState::Released;
+	}
+	m_pendingReleases.clear();
+	if (!m_enabled)
+	{
+		ClearInputs();
+		m_mouseMovementDeltaLastFrame = Math::Vector2(0.0f, 0.0f);
+		m_mouseWheelLastFrame = 0.0f;
+	}
 }
 
 
 void InputManager::RegisterInput(InputId keyCode, KeyState keyState)
 {
+	// A quick click can go down and up within one frame, the release waits for the next update
+	auto buffered = m_bufferedKeyStates.find(keyCode);
+	if (keyState == KeyState::Released && buffered != m_bufferedKeyStates.end() && buffered->second == KeyState::Pressed)
+	{
+		m_pendingReleases.push_back(keyCode);
+		return;
+	}
 	m_bufferedKeyStates[keyCode] = keyState;
+}
+
+void InputManager::RegisterMouseWheel(float notches)
+{
+	m_mouseWheel += notches;
 }
 
 void InputManager::RegisterMousePosition(const Math::Vector2& mousePosition)
@@ -113,6 +138,10 @@ void InputManager::CreateStringToKeyMap()
 		{"mouse1", InputId::Mouse1 },
 		{"mouse2", InputId::Mouse2 },
 		{"mouse3", InputId::Mouse3 },
+		{"enter", InputId::Enter },
+		{"return", InputId::Enter },
+		{"tab", InputId::Tab },
+		{"alt", InputId::LAlt },
 	};
 }
 

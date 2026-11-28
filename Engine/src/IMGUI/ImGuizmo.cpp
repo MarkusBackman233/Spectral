@@ -760,6 +760,8 @@ namespace IMGUIZMO_NAMESPACE
         float mDisplayRatio = 1.f;
 
         bool mIsOrthographic = false;
+        // Spectral: the last Manipulate skipped its gizmo because it was behind the camera
+        bool mbBehindCamera = false;
         // check to not have multiple gizmo highlighted at the same time
         bool mbOverGizmoHotspot = false;
 
@@ -1029,6 +1031,11 @@ namespace IMGUIZMO_NAMESPACE
 
     bool IsOver()
     {
+        // Spectral: not drawn, so not under the mouse (its mirrored handles blocked picking)
+        if (gContext.mbBehindCamera && !IsUsing())
+        {
+            return false;
+        }
         return (Intersects(gContext.mOperation, TRANSLATE) && GetMoveType(gContext.mOperation, NULL) != MT_NONE) ||
             (Intersects(gContext.mOperation, ROTATE) && GetRotateType(gContext.mOperation) != MT_NONE) ||
             (Intersects(gContext.mOperation, SCALE) && GetScaleType(gContext.mOperation) != MT_NONE) || IsUsing();
@@ -2676,8 +2683,12 @@ namespace IMGUIZMO_NAMESPACE
         // behind camera
         vec_t camSpacePosition;
         camSpacePosition.TransformPoint(makeVect(0.f, 0.f, 0.f), gContext.mMVP);
-        if (!gContext.mIsOrthographic && camSpacePosition.z < 0.001f && !gContext.mbUsing)
+        // Spectral: clip w is the view depth. The engine's projection is reverse-Z, clip z stays positive behind the
+        // camera and the gizmo of an object behind it was drawn mirrored in front
+        gContext.mbBehindCamera = !gContext.mIsOrthographic && camSpacePosition.w < 0.001f && !gContext.mbUsing;
+        if (gContext.mbBehindCamera)
         {
+            gContext.mDrawList->PopClipRect();
             return false;
         }
 

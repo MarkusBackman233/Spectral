@@ -18,6 +18,7 @@ public:
 	void LoadComponent(const rapidjson::Value& object) override;
 #ifdef EDITOR
 	void ComponentEditor() override;
+	void DrawGizmos(bool selected) override;
 #endif // EDITOR
 
 	PxShape* GetShape() { return m_shape; }

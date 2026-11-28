@@ -140,6 +140,12 @@ public:
 	static std::string IniFailedToFindItem;
 
 	static std::string ProjectName;
+	// A built game runs the project (Main.cpp, Game.json next to the exe): nothing is written for the editor
+	static bool GameMode;
+	// Name of the loaded scene without extension, used when saving
+	static std::string CurrentSceneName;
+	// Command line arguments of the application
+	static std::vector<std::string> LaunchArguments;
 	static std::filesystem::path ProjectDirectory;
 	static std::filesystem::path ExecutableDirectory;
 
@@ -162,13 +168,37 @@ public:
 	static void SetExecutableDirectiory();
 	static bool LoadProject(std::optional<std::string> forceProject = std::nullopt);
 
-	static bool LoadFBX(const std::filesystem::path& filename);
+	// Choices of the editor's model import window
+	struct ModelImportSettings
+	{
+		// One .model per object (node with meshes) in the file, placed as children of one object at their
+		// positions in the file, instead of one .model with every mesh. Ignored for skinned / animated files
+		bool SplitMeshes = false;
+		// Used for every mesh instead of the file's materials (no .material files or textures are imported)
+		std::shared_ptr<DefaultMaterial> Material;
+	};
+	// What the import window shows about a file, read without post processing
+	struct ModelFileInfo
+	{
+		bool Valid = false;
+		uint32_t Meshes = 0;
+		// Nodes with meshes, the models a split import creates
+		uint32_t Objects = 0;
+		uint32_t Materials = 0;
+		bool Animated = false;
+	};
+	static ModelFileInfo InspectModelFile(const std::filesystem::path& filename);
+	static bool IsModelFile(const std::filesystem::path& filename);
 
-	static bool LoadDroppedResource(const std::filesystem::path& file);
+	static bool LoadFBX(const std::filesystem::path& filename, const ModelImportSettings& settings = {});
+
+	static bool LoadDroppedResource(const std::filesystem::path& file, const ModelImportSettings& settings = {});
 
 
 	static void SaveSpectralScene(const std::string& sceneName);
 	static bool LoadSpectralScene(const std::string& filename);
+	// Loads the LastScene from Project_Description.json, falls back to the default scene
+	static void LoadLastScene();
 
 	static bool CreateDefaultScene();
 
@@ -178,7 +208,8 @@ public:
 	static void LoadGameObject(const rapidjson::Value& object, GameObject* parent);
 private: 
 
-	static void ProcessMesh(Model* model, const std::filesystem::path& path, aiMesh* mesh, const aiScene* scene, SubMesh& subMesh);
-	static void ProcessNode(Model* model, const std::filesystem::path& path, aiNode* node, const aiScene* scene, SubMesh& subMesh, const Math::Matrix& accTransform);
+	static void ProcessMesh(Model* model, const std::filesystem::path& path, aiMesh* mesh, const aiScene* scene, SubMesh& subMesh, const std::shared_ptr<DefaultMaterial>& materialOverride = nullptr);
+	static void ProcessNode(Model* model, const std::filesystem::path& path, aiNode* node, const aiScene* scene, SubMesh& subMesh, const Math::Matrix& accTransform, const std::shared_ptr<DefaultMaterial>& materialOverride = nullptr);
+	static bool ImportSplitModels(const aiScene* scene, const std::filesystem::path& filename, const std::filesystem::path& folder, const ModelImportSettings& settings);
 
 };

@@ -29,7 +29,7 @@ private:
 	void DestroyGameObject(GameObject* gameObject);
 
 
-	size_t m_prefabId;
-	GameObject* m_prefabRoot;
+	size_t m_prefabId = 0;
+	GameObject* m_prefabRoot = nullptr;
 };
 

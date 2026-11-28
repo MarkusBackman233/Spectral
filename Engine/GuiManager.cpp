@@ -1,5 +1,7 @@
 #include "GuiManager.h"
 #include "src/IMGUI/imgui.h"
+#include "src/IMGUI/imgui_internal.h"
+#include "GpuProfiler.h"
 #include "iRender.h"
 #include "src/IMGUI/imgui_impl_win32.h"
 #include "src/IMGUI/imgui_impl_dx11.h"
@@ -6328,7 +6330,35 @@ void GuiManager::CreateResources(ID3D11Device* device, HWND hwnd, ID3D11DeviceCo
 {
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
+	// Display settings kept in imgui.ini as [Spectral][Display] (registered before the file is read on the first frame)
+	{
+		ImGuiSettingsHandler handler;
+		handler.TypeName = "Spectral";
+		handler.TypeHash = ImHashStr("Spectral");
+		handler.ReadOpenFn = [](ImGuiContext*, ImGuiSettingsHandler*, const char* name) -> void*
+		{
+			return strcmp(name, "Display") == 0 ? reinterpret_cast<void*>(1) : nullptr;
+		};
+		handler.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void*, const char* line)
+		{
+			int value = 0;
+			if (sscanf_s(line, "VSync=%d", &value) == 1)
+			{
+				GpuProfiler::VSync = value != 0;
+			}
+		};
+		handler.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* buffer)
+		{
+			buffer->appendf("[%s][Display]\nVSync=%d\n\n", handler->TypeName, GpuProfiler::VSync ? 1 : 0);
+		};
+		ImGui::AddSettingsHandler(&handler);
+	}
 	ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad | ImGuiConfigFlags_DockingEnable;
+#ifdef EDITOR
+	// Editor windows can have their own OS windows (the prefab editor always does). ImGui positions are desktop
+	// coordinates then, the main window's area starts at ImGui::GetMainViewport()->Pos
+	ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+#endif
 	ImGui::StyleColorsDark();
 	ImGui::GetStyle().WindowMenuButtonPosition = ImGuiDir::ImGuiDir_Right;
 	ImGui::GetStyle().TabRounding = 0;
@@ -6350,9 +6380,53 @@ void GuiManager::CreateResources(ID3D11Device* device, HWND hwnd, ID3D11DeviceCo
 	io.Fonts->AddFontFromFileTTF((IOManager::ExecutableDirectory / "Roboto-Regular.ttf").string().c_str(), 16.0f);
 	io.Fonts->AddFontFromMemoryCompressedTTF(FA_compressed_data, FA_compressed_size, 16.0f, &icons_config, icons_ranges);
 
+	// Large icons for the asset browser and viewport gizmos, only the glyphs they use to keep the atlas small
+	static const ImWchar asset_icon_ranges[] =
+	{
+		0xe2ca, 0xe2ca, // ICON_FA_WAND_MAGIC_SPARKLES
+		0xe52f, 0xe52f, // ICON_FA_MOUNTAIN_SUN
+		0xf028, 0xf028, // ICON_FA_VOLUME_HIGH
+		0xf03d, 0xf03d, // ICON_FA_VIDEO
+		0xf07b, 0xf07c, // ICON_FA_FOLDER, ICON_FA_FOLDER_OPEN
+		0xf0c1, 0xf0c1, // ICON_FA_LINK
+		0xf0eb, 0xf0eb, // ICON_FA_LIGHTBULB
+		0xf121, 0xf121, // ICON_FA_CODE
+		0xf15b, 0xf15b, // ICON_FA_FILE
+		0xf185, 0xf185, // ICON_FA_SUN
+		0xf1b2, 0xf1b3, // ICON_FA_CUBE, ICON_FA_CUBES
+		0xf1bb, 0xf1bb, // ICON_FA_TREE
+		0xf1c5, 0xf1c5, // ICON_FA_FILE_IMAGE
+		0xf1c7, 0xf1c7, // ICON_FA_FILE_AUDIO
+		0xf1c9, 0xf1c9, // ICON_FA_FILE_CODE
+		0xf4d7, 0xf4d7, // ICON_FA_ROUTE
+		0xf53f, 0xf53f, // ICON_FA_PALETTE
+		0xf554, 0xf554, // ICON_FA_PERSON_WALKING
+		0xf57d, 0xf57d, // ICON_FA_EARTH_AMERICAS
+		0xf5cd, 0xf5cd, // ICON_FA_WEIGHT_HANGING
+		0xf61f, 0xf61f, // ICON_FA_SHAPES
+		0,
+	};
+	ImFontConfig asset_icons_config;
+	asset_icons_config.PixelSnapH = true;
+	m_iconFont = io.Fonts->AddFontFromMemoryCompressedTTF(FA_compressed_data, FA_compressed_size, 64.0f, &asset_icons_config, asset_icon_ranges);
+
+	// The dx11 backend can not bake fonts at runtime (no ImGuiBackendFlags_RendererHasTextures),
+	// so the sizes used by the scriptable gui are baked up front
+	m_scaledFonts.clear();
+	m_scaledFontSizes.clear();
+	for (float size : { 12.0f, 20.0f, 24.0f, 30.0f, 36.0f, 48.0f, 64.0f })
+	{
+		ImFont* font = io.Fonts->AddFontFromFileTTF((IOManager::ExecutableDirectory / "Roboto-Regular.ttf").string().c_str(), size);
+		if (font)
+		{
+			m_scaledFonts.push_back(font);
+			m_scaledFontSizes.push_back(size);
+		}
+	}
 
 
-	io.Fonts->Build();
+
+	// No io.Fonts->Build(): the renderer backend creates and updates the font textures itself (ImGui 1.92)
 
 	ImGui_ImplWin32_Init(hwnd);
 	ImGui_ImplDX11_Init(device, context);
@@ -6360,22 +6434,182 @@ void GuiManager::CreateResources(ID3D11Device* device, HWND hwnd, ID3D11DeviceCo
 
 void GuiManager::Text(const std::string& text, const Math::Vector2& position)
 {
-	m_textToDraw.emplace_back(text, position);
+	Text(text, position, Math::Vector4(1.0f, 1.0f, 1.0f, 1.0f), 1.0f);
 }
 
-void GuiManager::Render()
+void GuiManager::Text(const std::string& text, const Math::Vector2& position, const Math::Vector4& color, float scale)
 {
-	ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-	ImGui::SetNextWindowSize(ImVec2((float)Render::GetWindowSize().x, (float)Render::GetWindowSize().y));
-	ImGui::Begin("GuiLayer",0, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs);
+	m_commands.push_back(DrawCommand{ CommandType::Text, text, position, Math::Vector2(0.0f, 0.0f), color, scale });
+}
 
-	for (const auto& [text, position] : m_textToDraw)
+void GuiManager::Rect(const Math::Vector2& position, const Math::Vector2& size, const Math::Vector4& color, float rounding)
+{
+	m_commands.push_back(DrawCommand{ CommandType::Rect, std::string(), position, size, color, 0.0f, rounding });
+}
+
+void GuiManager::RectOutline(const Math::Vector2& position, const Math::Vector2& size, const Math::Vector4& color, float thickness, float rounding)
+{
+	m_commands.push_back(DrawCommand{ CommandType::RectOutline, std::string(), position, size, color, thickness, rounding });
+}
+
+void GuiManager::RectGradient(const Math::Vector2& position, const Math::Vector2& size, const Math::Vector4& colorA, const Math::Vector4& colorB, bool horizontal)
+{
+	m_commands.push_back(DrawCommand{ CommandType::RectGradient, std::string(), position, size, colorA, horizontal ? 1.0f : 0.0f, 0.0f, 0.0f, Math::Vector2(), colorB });
+}
+
+void GuiManager::Line(const Math::Vector2& start, const Math::Vector2& end, const Math::Vector4& color, float thickness)
+{
+	m_commands.push_back(DrawCommand{ CommandType::Line, std::string(), start, end, color, thickness });
+}
+
+void GuiManager::Triangle(const Math::Vector2& a, const Math::Vector2& b, const Math::Vector2& c, const Math::Vector4& color)
+{
+	m_commands.push_back(DrawCommand{ CommandType::Triangle, std::string(), a, b, color, 0.0f, 0.0f, 0.0f, c });
+}
+
+void GuiManager::Circle(const Math::Vector2& center, float radius, const Math::Vector4& color, float thickness)
+{
+	m_commands.push_back(DrawCommand{ CommandType::Circle, std::string(), center, Math::Vector2(radius, radius), color, thickness });
+}
+
+void GuiManager::Arc(const Math::Vector2& center, float radius, float startAngle, float endAngle, const Math::Vector4& color, float thickness)
+{
+	m_commands.push_back(DrawCommand{ CommandType::Arc, std::string(), center, Math::Vector2(radius, radius), color, thickness, startAngle, endAngle });
+}
+
+float GuiManager::ResolveFontSize(float scale) const
+{
+	const float wantedSize = m_baseFontSize * scale;
+	float fontSize = m_baseFontSize;
+	for (float candidate : m_scaledFontSizes)
 	{
-		ImGui::SetCursorPos(ImVec2(position.x, position.y));
-		ImGui::Text(text.c_str());
+		if (std::abs(candidate - wantedSize) < std::abs(fontSize - wantedSize))
+		{
+			fontSize = candidate;
+		}
+	}
+	return fontSize;
+}
+
+Math::Vector2 GuiManager::GetTextSize(const std::string& text, float scale)
+{
+	// Scripts measure text outside of the imgui frame where font queries are not allowed,
+	// so the glyph advances are cached while rendering and used here
+	float width = 0.0f;
+	for (unsigned char c : text)
+	{
+		width += (c < m_glyphAdvances.size() && m_glyphAdvances[c] > 0.0f) ? m_glyphAdvances[c] : m_fallbackAdvance;
+	}
+	const float fontScale = ResolveFontSize(scale) / m_baseFontSize;
+	return Math::Vector2(width * fontScale, m_lineHeight * fontScale);
+}
+
+void GuiManager::Render(ImDrawList* targetDrawList)
+{
+	// Over the main window. Commands are in the main window's pixels, with OS windows for editor windows ImGui
+	// positions are desktop coordinates, so the window's position is added when they are drawn
+	const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+	const ImVec2 origin = mainViewport->Pos;
+	const auto point = [&](const Math::Vector2& position) { return ImVec2(origin.x + position.x, origin.y + position.y); };
+	if (targetDrawList == nullptr)
+	{
+		ImGui::SetNextWindowPos(mainViewport->Pos);
+		ImGui::SetNextWindowSize(mainViewport->Size);
+		ImGui::SetNextWindowViewport(mainViewport->ID);
+		ImGui::Begin("GuiLayer",0, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBringToFrontOnFocus);
 	}
 
-	ImGui::End();
-	m_textToDraw.clear();
-}
+	ImDrawList* drawList = targetDrawList ? targetDrawList : ImGui::GetWindowDrawList();
+	ImFont* font = ImGui::GetFont();
+	const float baseFontSize = ImGui::GetFontSize();
 
+	if (!m_hasGlyphCache)
+	{
+		for (int c = 32; c < 127; c++)
+		{
+			const char glyph[2] = { static_cast<char>(c), 0 };
+			m_glyphAdvances[c] = ImGui::CalcTextSize(glyph).x;
+		}
+		m_fallbackAdvance = m_glyphAdvances['x'];
+		m_lineHeight = ImGui::GetTextLineHeight();
+		m_baseFontSize = baseFontSize;
+		m_hasGlyphCache = true;
+	}
+
+	auto toColor = [](const Math::Vector4& color)
+	{
+		return ImGui::ColorConvertFloat4ToU32(ImVec4(color.x, color.y, color.z, color.w));
+	};
+
+	for (const auto& command : m_commands)
+	{
+		const ImVec2 min = point(command.Position);
+		const ImVec2 max = point(command.Position + command.Size);
+		switch (command.Type)
+		{
+		case CommandType::Text:
+		{
+			// Pick the closest pre baked font, scaling a font would need runtime baking
+			ImFont* textFont = font;
+			const float fontSize = ResolveFontSize(command.Value);
+			for (size_t i = 0; i < m_scaledFonts.size(); i++)
+			{
+				if (m_scaledFontSizes[i] == fontSize)
+				{
+					textFont = m_scaledFonts[i];
+				}
+			}
+			// Drop shadow keeps text readable on bright backgrounds
+			drawList->AddText(textFont, fontSize, ImVec2(min.x + 1.0f, min.y + 1.0f), toColor(Math::Vector4(0.0f, 0.0f, 0.0f, command.Color.w * 0.75f)), command.Text.c_str());
+			drawList->AddText(textFont, fontSize, min, toColor(command.Color), command.Text.c_str());
+			break;
+		}
+		case CommandType::Rect:
+			drawList->AddRectFilled(min, max, toColor(command.Color), command.Value2);
+			break;
+		case CommandType::RectOutline:
+			drawList->AddRect(min, max, toColor(command.Color), command.Value2, 0, command.Value);
+			break;
+		case CommandType::RectGradient:
+		{
+			const ImU32 a = toColor(command.Color);
+			const ImU32 b = toColor(command.Color2);
+			if (command.Value > 0.5f)
+			{
+				drawList->AddRectFilledMultiColor(min, max, a, b, b, a);
+			}
+			else
+			{
+				drawList->AddRectFilledMultiColor(min, max, a, a, b, b);
+			}
+			break;
+		}
+		case CommandType::Line:
+			drawList->AddLine(min, point(command.Size), toColor(command.Color), command.Value);
+			break;
+		case CommandType::Triangle:
+			drawList->AddTriangleFilled(min, point(command.Size), point(command.Point), toColor(command.Color));
+			break;
+		case CommandType::Circle:
+			if (command.Value > 0.0f)
+			{
+				drawList->AddCircle(min, command.Size.x, toColor(command.Color), 0, command.Value);
+			}
+			else
+			{
+				drawList->AddCircleFilled(min, command.Size.x, toColor(command.Color));
+			}
+			break;
+		case CommandType::Arc:
+			drawList->PathArcTo(min, command.Size.x, command.Value2, command.Value3);
+			drawList->PathStroke(toColor(command.Color), 0, command.Value);
+			break;
+		}
+	}
+
+	if (targetDrawList == nullptr)
+	{
+		ImGui::End();
+	}
+	m_commands.clear();
+}
