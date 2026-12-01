@@ -35,6 +35,12 @@ static const ComponentIcon s_componentIcons[] =
 	{ "\xef\x95\x94", IM_COL32(230, 110, 110, 255) }, // Ragdoll: ICON_FA_PERSON_WALKING
 	{ "\xef\x89\x96", IM_COL32(255, 200, 140, 255) }, // ArmIK: ICON_FA_HAND
 	{ "\xef\x89\xb9", IM_COL32(90, 200, 170, 255) },  // NavMeshBounds: ICON_FA_MAP
+	{ "\xef\x86\xb9", IM_COL32(240, 200, 90, 255) },  // Vehicle: ICON_FA_CAR
+	{ "\xef\x89\x95", IM_COL32(240, 180, 120, 255) }, // Grabbable: ICON_FA_HAND_BACK_FIST (U+f255)
+	{ "\xef\x92\xbd", IM_COL32(240, 150, 100, 255) }, // Grabber: ICON_FA_HAND_HOLDING (U+f4bd)
+	{ "\xef\x86\xb2", IM_COL32(120, 200, 255, 255) }, // CompoundBody: ICON_FA_CUBE
+	{ "\xef\x86\xbb", IM_COL32(170, 130, 80, 255) },  // TreePiece: ICON_FA_TREE
+	{ "\xef\x83\x81", IM_COL32(170, 130, 80, 255) },  // Rope: ICON_FA_LINK
 };
 static_assert(IM_ARRAYSIZE(s_componentIcons) == static_cast<size_t>(Component::Type::Num), "Every component type needs an icon");
 

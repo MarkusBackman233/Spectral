@@ -97,6 +97,11 @@ function Update(dt)
     -- Called every frame, dt is the frame time in seconds
 end
 
+function LateUpdate(dt)
+    -- Called every frame after the physics steps: a camera following a physics body (vehicle, ragdoll) goes here,
+    -- in Update it trails the body by a frame's movement that changes with the frame time and looks jittery
+end
+
 function OnContact(other, impulse, position)
     -- Physics contact. other is the GameObject that was hit (can be nil, e.g. a character controller),
     -- impulse is the strength of the hit and position is a Vector3 in world space
@@ -140,7 +145,7 @@ All angles are in **radians** unless the name says degrees. Use `math.rad(degree
 | `GetGameObjectWithName(name)` | `GameObject` or `nil` | First object with the exact name. An enabled one if there is one, otherwise a disabled one (so a switched off group can be found and switched on). |
 | `FindGameObjectsWithPrefix(prefix)` | table of `GameObject` | Every object whose name starts with `prefix`. |
 | `CreateObject(name)` | `GameObject` | Creates an empty object. It is removed when the simulation stops. |
-| `AddComponentToGameObject(object, name)` | | Adds `"Mesh"` (a default cube), `"Light"` or `"Rigidbody"` (makes an existing Mesh dynamic). |
+| `AddComponentToGameObject(object, name)` | | Adds `"Mesh"` (a default cube), `"Light"`, `"Rigidbody"` (makes an existing Mesh dynamic) or `"Rope"` (a rope tied to the object, laid out along its down axis, simulated from the next frame). |
 | `SpawnPrefab(name)` | `GameObject` or `nil` | Spawns the prefab `Prefabs/<name>.prefab` and starts its scripts. |
 | `SpawnPrefabAt(name, position [, yaw])` | `GameObject` or `nil` | Same, placed at `position` and rotated `yaw` radians around Y. Use this for physics objects so they spawn in the right place. |
 | `Destroy(object)` | | Destroys the object and its children at the end of the frame. |
@@ -167,7 +172,7 @@ All angles are in **radians** unless the name says degrees. Use `math.rad(degree
 | `IsGroup()` | `true` for a group (a folder of the hierarchy, made with Create Group). |
 | `FindChild(name)` | Direct child with the name, or `nil`. |
 | `FindChildRecursive(name)` | Child, grandchild... with the name, or `nil`. Searches level by level, so the match closest to the object wins (`gun:FindChildRecursive("Muzzle")`). |
-| `GetMeshComponent()`, `GetRigidbodyComponent()`, `GetLightComponent()`, `GetAudioSourceComponent()`, `GetCharacterControllerComponent()`, `GetNavmeshActorComponent()`, `GetAnimatorComponent()`, `GetRagdollComponent()`, `GetArmIKComponent()`, `GetTerrainComponent()`, `GetEffectComponent()` (also `GetParticleComponent()`) | The [component](#components), or `nil` if the object doesn't have one. |
+| `GetMeshComponent()`, `GetRigidbodyComponent()`, `GetLightComponent()`, `GetAudioSourceComponent()`, `GetCharacterControllerComponent()`, `GetNavmeshActorComponent()`, `GetAnimatorComponent()`, `GetRagdollComponent()`, `GetArmIKComponent()`, `GetVehicleComponent()`, `GetGrabberComponent()`, `GetGrabbableComponent()`, `GetCompoundBodyComponent()`, `GetRopeComponent()`, `GetTerrainComponent()`, `GetEffectComponent()` (also `GetParticleComponent()`) | The [component](#components), or `nil` if the object doesn't have one. |
 
 ### Vector3 / Vector2
 
@@ -300,6 +305,7 @@ one shared value.
 | `Teleport(position)` | Moves the capsule instantly, without collisions. |
 | `SetPushStrength(number)` | How hard the character pushes dynamic objects it walks into. |
 | `GetVelocity()` | How fast the capsule actually moved in the last update, in meters per second (after sliding along walls and stopping at them), not the requested move. |
+| `SetCollisionEnabled(bool)` / `IsCollisionEnabled()` | Off: the capsule neither collides nor is hit by rays, and `Move` does nothing (`Teleport` still works). For a character riding in a vehicle. On again when the game restarts. |
 
 #### LightComponent
 
@@ -351,7 +357,8 @@ when its particles are gone.
 | Method | Description |
 |---|---|
 | `Play()` / `Stop()` / `IsPlaying()` | Playback of the clip assigned in the editor. |
-| `SetVolume(number)` | 0 to 1. |
+| `SetVolume(number)` / `GetVolume()` | 0 to 1. |
+| `SetPitch(number)` / `GetPitch()` | Playback rate, 1 = as recorded, 2 = an octave up and twice as fast (0.05..8). Can change every frame while it plays: an engine loop pitched by the RPM (Huge's `Vehicle.lua`). |
 | `SetLooping(bool)` | Loop the clip. |
 
 For one shot sounds you usually want [`PlaySound`](#audio) instead.
@@ -571,6 +578,177 @@ function DoorOpened()
 end
 ```
 
+#### VehicleComponent: cars and trucks
+
+A wheeled vehicle simulated by PhysX (engine, automatic gearbox, suspension, tires). Setting one up is in
+[Vehicles.md](Vehicles.md). Wheel numbers are 1-based, front axle first.
+
+| Method | Description |
+|---|---|
+| `SetInput(accelerate, steer, handbrake = 0)` | The usual game controls. `accelerate` -1..1: forward drives (brakes first when rolling backwards), backward brakes and then reverses, 0 coasts and holds the vehicle once it is slower than 1 m/s. `steer` -1 left .. 1 right. `handbrake` 0..1 on the wheels marked Handbrake. Call it every frame you drive. Until a script calls it the vehicle stands with the handbrake on. |
+| `SetThrottle(0..1)` / `SetBrake(0..1)` / `SetGear(n or "auto")` | Direct control instead of `SetInput` (until `SetInput` is called again): gear -1 reverse, 0 neutral, 1.. forward. `SetSteer` / `SetHandbrake` work in both modes. |
+| `GetSpeed()` | m/s along the vehicle's front, negative when reversing. `* 3.6` for km/h. |
+| `GetVelocity()` | `Vector3`, m/s. |
+| `GetRPM()` / `GetGear()` | Engine speed, and the gear (-1 reverse, 0 neutral, 1.. forward; during a shift the gear it shifts into). |
+| `GetWheelCount()` / `IsWheelOnGround(wheel)` / `IsOnGround()` | Wheel contact, `IsOnGround` = any wheel. |
+| `Teleport(transform)` / `Teleport(position, yawDegrees)` | Moves the vehicle and stops it, e.g. back on its wheels after a roll. `This:SetTransform` / `SetPosition` on the vehicle do the same. |
+| `AddImpulse(impulse, position = center)` | Pushes the body (explosions). |
+
+```lua
+local vehicle = This:GetVehicleComponent()
+function Update(dt)
+    local accelerate = (Input:GetKeyHeld("W") and 1 or 0) - (Input:GetKeyHeld("S") and 1 or 0)
+    local steer = (Input:GetKeyHeld("D") and 1 or 0) - (Input:GetKeyHeld("A") and 1 or 0)
+    vehicle:SetInput(accelerate, steer, Input:GetKeyHeld("space") and 1 or 0)
+    UI.Text(string.format("%d km/h", math.floor(math.abs(vehicle:GetSpeed() * 3.6))), "bottom")
+end
+```
+
+#### CompoundBodyComponent: one body made of several objects
+
+Put a **Compound Body Component** on a parent object and, while playing, its own mesh and every mesh below it whose
+physics type collides (Static or Dynamic) become the parts of one simulated body instead of actors of their own: a
+basket of five cubes, a cart of planks, a crate with handles. Each part collides as the convex hull of its model where
+it is placed; parts weigh their mesh component's **Mass** (the component's Mass, if set, is the total instead), so
+the center of mass is where the weight is. The parent moves with the body and the children with it; when the game
+stops it is back where it started. No Collision and Trigger meshes keep their own behaviour, a Vehicle or another
+Compound Body below is left to itself. A **Grabbable Component** on the parent picks the whole thing up.
+
+| Settings | |
+|---|---|
+| Mass | kg, 0 = the parts' masses added up |
+| Linear / Angular Damping | |
+| Kinematic | moved by scripts (SetPosition / SetTransform) only |
+
+`object:GetCompoundBodyComponent()`: `GetMass()`, `GetPartCount()`, `GetVelocity()` / `SetVelocity(v)`,
+`GetAngularVelocity()`, `AddImpulse(impulse)`, `AddImpulseAtPosition(impulse, position)`. `SetPosition` /
+`SetTransform` on the parent teleport the body.
+
+#### GrabberComponent and GrabbableComponent: picking things up and carrying them
+
+Two components. A **Grabbable Component** marks an object with a simulated body (mesh physics type Dynamic, not
+kinematic, a Rigidbody, a Compound Body, a Vehicle Component's body, a felled tree's log) as something that can be carried; it has no settings, its **mass** (set on the mesh component) decides how it
+handles. A **Grabber Component** goes on the object you look through (the player's camera): it reaches from that
+object's position along its front and holds all the settings. A held body hangs on a PhysX D6 joint whose springs pull
+its center of mass to a point in front of the grabber and keep its rotation relative to the grabber's heading.
+
+How mass shows: **Max Force** (900 N) is shared between holding the weight up and moving the body, so a 10 kg crate
+snaps to the hold point while a 40 kg box takes about three times as long, sags a few centimeters and trails a little
+when you walk; **Max Torque** does the same for turning, and **Throw Impulse** (120 N s) throws 10 kg at 12 m/s but
+40 kg at 3 m/s. Bodies over **Max Mass** (80 kg) can't be picked up; near Max Force / 9.81 kg they barely lift.
+
+**Dragging** (Allow Drag, on by default): grabbing a body over Max Mass hooks a spring to the point the view ray hit
+(`Grab(object)` without aiming uses where the view ray meets that object). It pulls that point towards the hold point
+with **Drag Stiffness** (3000 N/m) and nothing holds its rotation, so a heavy log swings round behind you by the end you
+hold. When moving it takes more than **Drag Break Force** (2500 N) for a quarter second the spring lets go: too heavy.
+Sliding takes about friction x weight, so a 285 kg log (about 1400 N) can be dragged and a 1280 kg trunk can't.
+Rotate does nothing while dragging. **Lift Speed** / **Drag Speed** are walking speed multipliers for the player
+script (`GetMoveSpeedFactor`, global `GetCarrySpeedFactor()`): carrying slows down towards Lift Speed (0.6) as the
+load nears Max Mass, dragging walks at Drag Speed (0.45) and slower as the spring strains.
+
+With **Built-In Controls** on (the default) no script is needed while playing:
+
+| Key (Grabber settings) | |
+|---|---|
+| Grab Key (`e`) | Picks up the grabbable under the crosshair within Reach (3 m), pressed again drops it. **Hold To Carry**: carried only while held. |
+| Rotate Key (`r`) held + mouse | Turns it: left / right around the vertical, up / down around the grabber's right axis. Ask `IsRotatingHeldObject()` to stop mouse look meanwhile. |
+| Scroll wheel | Nearer / further, Scroll Step (0.15 m) per notch, between Hold Distance min and max (0.9..3 m to its center). |
+| Throw Key (`mouse1`, empty = none) | Throws it along the view. |
+
+Also: **Frequency** / **Damping** (how stiffly light things follow), **Break Distance** (dropped when it stays that far
+from the hold point, e.g. stuck behind a wall), **Rotate Speed**, **Max Throw Speed**. Selected, the grabber draws its
+reach and hold range.
+
+| GrabberComponent | Description |
+|---|---|
+| `GetAimedObject()` | The grabbable object under the crosshair within Reach, or `nil` (prompts). It can still be too heavy: check `CanGrab`. |
+| `CanGrab(object)` | `true` when `Grab(object)` would pick it up: a Grabbable with a simulated body no heavier than Max Mass. |
+| `GetMaxMass()` | The heaviest body it picks up, kg. |
+| `CanDrag(object)` | `true` when `Grab(object)` would drag it: a grabbable body heavier than Max Mass, Allow Drag on. Whether it moves shows when trying. |
+| `IsDragging()` | Holding something too heavy to lift, by the grabbed point. |
+| `GetStrain()` | Dragging: the spring's pull / Drag Break Force (it lets go past 1), else 0. |
+| `GetTimeSinceDragBreak()` | Seconds since a drag last let go because it was too heavy (show "too heavy" for a moment). |
+| `GetMoveSpeedFactor()` | Walking speed multiplier: 1 empty handed, towards Lift Speed carrying Max Mass, Drag Speed (lower as it strains) dragging. |
+| `Grab()` / `Grab(object)` | Picks up the aimed object / that object wherever it is (`true` when held). `false` without a Grabbable, for bodies that aren't simulated or are too heavy. |
+| `Release()` / `Throw()` | Drops it / throws it along the view. |
+| `Rotate(yawDegrees, pitchDegrees)` | Turns the held object (gamepads, scripted controls). |
+| `IsHolding()` / `GetHeldObject()` / `IsRotating()` | |
+| `GetHoldDistance()` / `SetHoldDistance(m)` | Distance from the grabber, kept inside the range. |
+| `GetHoldPoint()` | The point the body is pulled to, `Vector3`. |
+| `SetBuiltInControls(on)` / `GetBuiltInControls()` | Off: only scripts pick things up and move them. |
+
+| GrabbableComponent | Description |
+|---|---|
+| `IsHeld()` / `GetHolder()` | Whether a grabber holds it, and the grabber's object. |
+| `GetMass()` | kg. |
+
+Globals: `GetHeldObject()` is the object any grabber carries or `nil`, `IsRotatingHeldObject()` is `true` while it
+is being turned, `GetCarrySpeedFactor()` is the lowest `GetMoveSpeedFactor()` of every active grabber: multiply the
+player's walking speed with it.
+
+```lua
+-- On the camera next to its Grabber: a prompt (Huge's Interaction.lua)
+local grabber = This:GetGrabberComponent()
+if not grabber:IsHolding() and grabber:GetAimedObject() then
+    UI.Text("Pick Up  [E]")
+end
+-- Weapon: no shooting with full hands
+if GetHeldObject() == nil and Input:GetKeyHeld("mouse1") then Fire() end
+-- Mouse look
+if IsRotatingHeldObject() then return end
+```
+
+#### RopeComponent: tying and untying ropes
+
+A rope that holds two things together. In the editor it starts at its object (+ Start Offset) and is laid out along
+the object's down axis (so the object's rotation decides how it starts), or reaches to **End Object**. **Attach Start**
+holds the start at the object; off, and without an End Object, the rope is loose and falls.
+
+What holds is a physics joint between what the two ends are tied to: they can't get further apart than the rope's
+length (**Elastic**: they can, pulled back like a bungee cord, up to **Max Stretch**). An end is tied to the object's
+body, or the nearest parent's (an empty object under a vehicle ties to the vehicle), else pinned at the object or a
+world point, following the object when a script moves it. The rope you see hangs, swings and lies on the ground and on
+static geometry, but it doesn't push anything, and the pull goes straight from end to end (around a tree too).
+
+While playing a script can tie and untie either end. Two ends that can't move can't be pulled further apart than the
+rope reaches (the drawn rope stops short of the far one), and the rope lets go of an object that is destroyed or
+disabled. Calls made before the rope exists (in `Start`, the rope is built on
+its first update) are applied right after it is built.
+
+| Method | Description |
+|---|---|
+| `AttachStart()` / `AttachEnd()` | Pins that end to the world where it is now. |
+| `AttachStart(object)` / `AttachEnd(object)` | Ties it to `object` where the end is now (to its body if it has one, else pinned at the object and following it). |
+| `AttachStart(object, point)` / `AttachEnd(object, point)` | Ties it to `object` at the world `point` (a point of the object, it moves with it); the end is pulled there. |
+| `AttachStart(point)` / `AttachEnd(point)` | Pins it to the world at `point`. |
+| `DetachStart()` / `DetachEnd()` | Lets that end go. Both let go = a loose rope. |
+| `IsStartAttached()` / `IsEndAttached()` | Whether the end is tied. |
+| `GetStartObject()` / `GetEndObject()` | The object the end is tied to, `nil` for a world point or a loose end. |
+| `GetStartPoint()` / `GetEndPoint()` | Where the end is (`Vector3`). |
+| `GetPoints()` | Table of the rope's points from start to end (Segments + 1), empty before it is built. |
+| `IsSimulated()` | The rope exists (from the first frame of play). |
+| `GetLength()` | The rope's length, m. |
+| `Rebuild()` | Builds the rope again from its settings on the next frame (tied ends are set from the settings again). |
+| `SetLength(m)`, `SetSegments(n)` / `GetSegments()`, `SetRadius(m)` / `GetRadius()`, `SetDamping(d)` | Settings for the next build (`Rebuild()` or the next play). Length 0 with an End Object = the distance between the ends. Segments, Radius and Damping are the drawn rope's: its points, how far it stays off the ground, how quickly it stops swinging. |
+| `SetElastic(on)` / `IsElastic()`, `SetStiffness(N/m)`, `SetMaxStretch(share)`, `SetStretchDamping(ratio)` | Elasticity for the next build: the ends can be pulled further apart than the rope's length against a spring. Stiffness is for the whole rope (a 10 kg weight stretches it 98 / Stiffness m), Max Stretch the most it stretches as a share of its length (0.3 = 30%), Stretch Damping 0 = bounces on, 1 = settles without bouncing. |
+| `GetStretchedLength()` | The length along its points now: more than `GetLength()` while an elastic rope is stretched. |
+| `SetColor(color [, alpha])` | Color of the drawn rope, right away. |
+
+```lua
+-- A rope hanging from This: tie its loose end to the crate the player brings over, cut it with a key
+local rope = This:GetRopeComponent()
+function Update(dt)
+    local crate = GetGameObjectWithName("Crate")
+    if rope == nil or crate == nil then return end
+    if not rope:IsEndAttached() and (crate:GetPosition() - rope:GetEndPoint()):Length() < 0.5 then
+        rope:AttachEnd(crate)            -- where the end touches it
+    end
+    if Input:GetKeyPressed("x") then
+        rope:DetachStart()               -- falls with the crate
+    end
+end
+```
+
 #### TerrainComponent: ground height, layers and holes
 
 The terrain made with the terrain editor (see `Docs/Terrain.md`). Positions are world space. Layers are numbered from 1
@@ -636,12 +814,37 @@ end
 |---|---|---|
 | `Raycast(origin, direction, maxDistance)` | RaycastHit | First hit along the ray. `direction` should be normalized. |
 | `RaycastIgnore(origin, direction, maxDistance, object)` | RaycastHit | Same, but ignores `object` and its hierarchy. Use it to shoot from inside the player. |
+| `RaycastStatic(origin, direction, maxDistance)` | RaycastHit | Same, but only static geometry (level meshes, brushes, terrain, painted detail collision): loose bodies, vehicles and characters are ignored. For chase cameras. |
 | `GetTerrainHeight(position)` | number or nil | Height of the highest terrain under the point (see [TerrainComponent](#terraincomponent-ground-height-layers-and-holes)). |
 | `OverlapSphere(center, radius)` | table of GameObject | Every physics object touching the sphere. |
 | `CreateJoint(type, objectA, objectB, anchor, axis)` | bool | Connects two objects with physics bodies (dynamic Mesh components). `type` is `"Ball"`, `"Hinge"` or `"Fixed"`. `objectA` can be `nil` to attach `objectB` to the world. Joints are removed when the game resets. |
 | `CreateHingeJoint(objectA, objectB, anchor, axis, lowerDegrees, upperDegrees)` | bool | A hinge with angle limits, e.g. a door. |
 
 `RaycastHit` fields: `hasHit`, `position`, `normal`, `distance` and `gameObject`, which can be `nil` when the hit actor has no object.
+
+#### Cutting trees
+
+Trees made with the tree generator (painted on a terrain with the detail brush, or shown by a Mesh component) can be felled and cut while the game plays, nothing has to be set up. Cutting a standing tree leaves a stump and drops the rest: the trunk is one body and every main branch its own body on a springy joint that can break when the tree lands. A fallen log can be cut again, square to its length where the ray hits. Cutting a branch that is still on the tree takes the whole branch off (one growing out of a log comes off at its base; branches that snapped off on landing can't be cut, `CanCutTree` is `false` for them with no reason): it falls to the ground, collides only with static geometry (characters, logs and other bodies pass through it, so do game ray casts) and fades away after `BranchFadeDelay` seconds. Every piece is a spawned GameObject (named like `Oak_3 Log`, `Oak_3 Branch`, `Oak_3 Stump`) with a Mesh component and a Tree Piece component that owns its body; `Raycast` returns them like any other object. Logs also have a Grabbable component, so a Grabber Component picks them up when they are under its Max Mass (wood is 700 kg/m³: a meter of a 30 cm thick trunk weighs about 200 kg); check `grabber:CanGrab(log)` to tell the player a log is too heavy. When the game stops the pieces are removed and the trees are back. Details in [Vegetation.md](Vegetation.md#felling-and-cutting-trees).
+
+```lua
+-- In the player camera's script: F cuts what the crosshair points at, up to 3 m away
+local canCut, why = CanCutTree(This:GetPosition(), This:GetFront(), 3.0, This:GetParent())
+if canCut then
+    UI.Text("Cut  [F]")
+    if Input:GetKeyPressed("f") then
+        CutTree(This:GetPosition(), This:GetFront(), 3.0, This:GetParent())
+    end
+elseif why then
+    UI.Text(why) -- e.g. "Too close to the end to cut"
+end
+```
+
+| Function | Returns | Description |
+|---|---|---|
+| `CutTree(origin, direction, maxDistance?, ignore?)` | bool | Casts the ray (ignoring `ignore` and its hierarchy, like `RaycastIgnore`; `maxDistance` defaults to 3) and cuts the tree or piece it hits at the hit point. `false` when it hits no tree, a stump, a branch that was already cut off, or a log cut that would leave a piece shorter than `MinPieceLength`. |
+| `CanCutTree(origin, direction, maxDistance?, ignore?)` | bool, string or nil | The same test without cutting, for prompts. The second result says why not when the ray hits a tree that can't be cut there: `"A stump can't be cut"`, `"Too short to cut"`, `"Too close to the end to cut"`, `"Too close to the ground to cut"`, `"Too close to the top to cut"`. It is `nil` when it can cut, or when nothing cuttable is aimed at (no prompt then). |
+| `IsTreePiece(object)` | bool | Whether the object is a piece of a cut tree. |
+| `SetTreeCutSettings(table)` | | Changes how trees break, for the rest of the session. Keys (defaults): `WoodDensity` (700 kg/m³), `BranchStrength` (18: a joint breaks at this many times its branch's weight), `BranchStiffness` (1.4 Hz spring), `BranchDamping` (0.25), `BranchSwing` (35°, how far a branch bends before its joint stops it), `MinBranchRadius` (0.025 m: thinner main branches stay part of the trunk), `TopBranchCull` (0.35: felling drops the main branches thinner than this share of the tree's thickest one, the top of the crown with their twigs and leaves, and the trunk above them; 0 keeps all), `MinPieceLength` (0.3 m), `CutGap` (0.04 m: the gap a cut leaves between the two pieces, like a saw kerf, so cuts show), `FellPush` (0.8 m/s at the top, along the cut direction), `MaxAimDistance` (0.4 m a hit may be off the bark), `BranchFadeDelay` (8 s a cut off branch lies there), `BranchFadeTime` (2 s it fades over before it is removed), `RollingResistance` (0.4: torque against a log rolling, as a share of its weight at its radius; logs keep rolling only down slopes steeper than about 22°). Applies to trees cut afterwards. |
 
 ### Navigation
 

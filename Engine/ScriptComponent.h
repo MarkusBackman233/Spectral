@@ -19,6 +19,7 @@ public:
     void Reset() override { m_startPending = false; }
 
     void Update(float deltaTime);
+    void LateUpdate(float deltaTime) override;
 
     // The owner was disabled when the game started: ObjectManager starts the script the first frame it is enabled
     void SetStartPending(bool pending) { m_startPending = pending; }

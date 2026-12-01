@@ -53,7 +53,8 @@ public:
 
 	void GameObjectListItem(GameObject* gameObject, const ImGuiTextFilter& filter);
 
-	bool EditTransform(Math::Matrix& matrix);
+	// translateOnly: a point handle (rope ends...), the gizmo only moves
+	bool EditTransform(Math::Matrix& matrix, bool translateOnly = false);
 
 	void SetLevelProperties(LevelProperties* levelProperties) { m_levelProperties = levelProperties; }
 
@@ -292,6 +293,15 @@ private:
 	void UpdateTerrainSelfTest();
 	// "-vegetationtest": tree presets, LODs, saved tree assets, a painted forest, weather (VegetationSelfTest.cpp)
 	void UpdateVegetationSelfTest();
+	void UpdateVehicleSelfTest(float deltaTime);
+	void UpdateGrabSelfTest(float deltaTime);
+	// "-ropetest": ropes hanging, tied to a box and between two points, a moved end, the reset (RopeSelfTest.cpp)
+	void UpdateRopeSelfTest(float deltaTime);
+	// "-ropedrivetest": in the opened scene, drives the first vehicle that has a rope under it (full throttle, turns,
+	// braking) and logs the rope 10 times a second; never saves (RopeSelfTest.cpp)
+	void UpdateRopeDriveTest(float deltaTime);
+	// "-treecuttest": fells and cuts trees, checks the reset (TreeCutSelfTest.cpp)
+	void UpdateTreeCutSelfTest(float deltaTime);
 	// "-stresstest": a heavy scene, four camera views measured, stresstest_report.txt (StressTest.cpp)
 	void UpdateStressTest();
 	// "-playedittest" checks changing the scene while playing (fullscreen and windowed) and undoing it on stop

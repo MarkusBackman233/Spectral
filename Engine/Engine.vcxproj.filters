@@ -1,6 +1,9 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="Source Files\External\PhysXVehicle">
+      <UniqueIdentifier>{6c47bcd3-569c-4f6d-bc17-5b9fd69ae99a}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files">
       <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
       <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
@@ -168,6 +171,12 @@
     <ClCompile Include="TerrainTools.cpp">
       <Filter>Source Files\Components</Filter>
     </ClCompile>
+    <ClCompile Include="TreeCutting.cpp">
+      <Filter>Source Files\Components</Filter>
+    </ClCompile>
+    <ClCompile Include="CompoundBodyComponent.cpp">
+      <Filter>Source Files\Components</Filter>
+    </ClCompile>
     <ClCompile Include="ParticleRenderer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -260,6 +269,24 @@
     </ClCompile>
     <ClCompile Include="NavMeshBoundsComponent.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="VehicleComponent.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GrabbableComponent.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GrabberComponent.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\External\PhysXVehicle\Base.cpp">
+      <Filter>Source Files\External\PhysXVehicle</Filter>
+    </ClCompile>
+    <ClCompile Include="src\External\PhysXVehicle\PhysXIntegration.cpp">
+      <Filter>Source Files\External\PhysXVehicle</Filter>
+    </ClCompile>
+    <ClCompile Include="src\External\PhysXVehicle\EngineDrivetrain.cpp">
+      <Filter>Source Files\External\PhysXVehicle</Filter>
     </ClCompile>
     <ClCompile Include="Bloom.cpp">
       <Filter>Source Files\Rendering\PostProcessing</Filter>
@@ -474,6 +501,9 @@
     <ClCompile Include="IDrawable.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="RopeComponent.cpp">
+      <Filter>Source Files\Components</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Vector3.h">
@@ -626,6 +656,12 @@
     <ClInclude Include="TerrainTools.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="TreeCutting.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="CompoundBodyComponent.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ParticleRenderer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -724,6 +760,24 @@
     </ClInclude>
     <ClInclude Include="NavMeshBoundsComponent.h">
       <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="VehicleComponent.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GrabbableComponent.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GrabberComponent.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\External\PhysXVehicle\Base.h">
+      <Filter>Source Files\External\PhysXVehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="src\External\PhysXVehicle\PhysXIntegration.h">
+      <Filter>Source Files\External\PhysXVehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="src\External\PhysXVehicle\EngineDrivetrain.h">
+      <Filter>Source Files\External\PhysXVehicle</Filter>
     </ClInclude>
     <ClInclude Include="Bloom.h">
       <Filter>Header Files</Filter>
@@ -909,6 +963,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="IDrawable.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="RopeComponent.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

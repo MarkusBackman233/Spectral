@@ -32,6 +32,10 @@ public:
 
 	// How hard the character pushes dynamic objects it walks into
 	void SetPushStrength(float strength) { m_pushStrength = strength; }
+	// Off: the capsule neither collides nor is hit by rays and Move does nothing (Teleport still works), e.g. while the
+	// character sits in a vehicle. Back on when the game restarts
+	void SetCollisionEnabled(bool enabled);
+	bool IsCollisionEnabled() const { return m_collisionEnabled; }
 
 
 	float GetHeight();
@@ -44,6 +48,8 @@ public:
 
 private:
 	void ReleaseController();
+	void ApplyShapeFlags();
+	bool m_collisionEnabled = true;
 
 	PxController* m_controller;
 	Math::Vector3 m_moveDisplacement;

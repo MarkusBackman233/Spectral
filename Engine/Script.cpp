@@ -20,6 +20,10 @@
 #include "NavmeshActorComponent.h"
 #include "RagdollComponent.h"
 #include "ArmIKComponent.h"
+#include "VehicleComponent.h"
+#include "GrabbableComponent.h"
+#include "GrabberComponent.h"
+#include "RopeComponent.h"
 #include "ScriptComponent.h"
 #include "ResourceManager.h"
 #include "NavigationManager.h"
@@ -33,6 +37,8 @@
 #include "StringUtils.h"
 #include "LuaUtilLibrary.h"
 #include "TerrainComponent.h"
+#include "TreeCutting.h"
+#include "CompoundBodyComponent.h"
 #include <random>
 #include <regex>
 #include <fstream>
@@ -248,6 +254,15 @@ void Script::Update(float deltaTime)
         return;
     }
     CallFunction("Update", deltaTime);
+}
+
+void Script::LateUpdate(float deltaTime)
+{
+    if (!m_started)
+    {
+        return;
+    }
+    CallFunction("LateUpdate", deltaTime);
 }
 
 // ---- Script properties
@@ -1271,6 +1286,10 @@ namespace
                 CopyPointer<NavmeshActorComponent>(value, target, copy) ||
                 CopyPointer<RagdollComponent>(value, target, copy) ||
                 CopyPointer<ArmIKComponent>(value, target, copy) ||
+                CopyPointer<VehicleComponent>(value, target, copy) ||
+                CopyPointer<GrabbableComponent>(value, target, copy) ||
+                CopyPointer<GrabberComponent>(value, target, copy) ||
+                CopyPointer<RopeComponent>(value, target, copy) ||
                 CopyPointer<TerrainComponent>(value, target, copy) ||
                 CopyValue<Math::Vector3>(value, target, copy) ||
                 CopyValue<Math::Vector2>(value, target, copy) ||
@@ -1464,6 +1483,11 @@ void Script::SetBindings()
             "GetAnimatorComponent", &GameObject::GetAnimatorComponent,
             "GetRagdollComponent", &GameObject::GetRagdollComponent,
             "GetArmIKComponent", &GameObject::GetArmIKComponent,
+            "GetVehicleComponent", &GameObject::GetVehicleComponent,
+            "GetGrabbableComponent", &GameObject::GetGrabbableComponent,
+            "GetCompoundBodyComponent", [](GameObject& self) -> CompoundBodyComponent* { return self.GetComponentOfType<CompoundBodyComponent>().get(); },
+            "GetGrabberComponent", &GameObject::GetGrabberComponent,
+            "GetRopeComponent", [](GameObject& self) { return self.GetComponentOfType<RopeComponent>().get(); },
             "GetLightComponent", &GameObject::GetLightComponent,
             "GetTerrainComponent", [](GameObject& self) { return self.GetComponentOfType<TerrainComponent>().get(); },
             "GetEffectComponent", [](GameObject& self) { return self.GetComponentOfType<EffectComponent>().get(); },
@@ -1562,7 +1586,9 @@ void Script::SetBindings()
             "SetPushStrength", &CharacterControllerComponent::SetPushStrength,
             "GetHeight", &CharacterControllerComponent::GetHeight,
             "SetHeight", &CharacterControllerComponent::SetHeight,
-            "GetVelocity", &CharacterControllerComponent::GetVelocity
+            "GetVelocity", &CharacterControllerComponent::GetVelocity,
+            "SetCollisionEnabled", &CharacterControllerComponent::SetCollisionEnabled,
+            "IsCollisionEnabled", &CharacterControllerComponent::IsCollisionEnabled
         );
 
         m_lua.new_usertype<AudioSourceComponent>("AudioSourceComponent",
@@ -1571,6 +1597,9 @@ void Script::SetBindings()
             "Stop", &AudioSourceComponent::StopAudio,
             "IsPlaying", &AudioSourceComponent::IsPlaying,
             "SetVolume", &AudioSourceComponent::SetVolume,
+            "GetVolume", &AudioSourceComponent::GetVolume,
+            "SetPitch", &AudioSourceComponent::SetPitch,
+            "GetPitch", &AudioSourceComponent::GetPitch,
             "SetLooping", &AudioSourceComponent::SetLooping
         );
 
@@ -1784,6 +1813,145 @@ void Script::SetBindings()
             "ClearPole", &ArmIKComponent::ClearPole
         );
 
+        m_lua.new_usertype<VehicleComponent>("VehicleComponent", sol::no_constructor,
+            "SetInput", [](VehicleComponent& self, float accelerate, float steer, sol::optional<float> handbrake) { self.SetInput(accelerate, steer, handbrake.value_or(0.0f)); },
+            "SetThrottle", &VehicleComponent::SetThrottle,
+            "SetBrake", &VehicleComponent::SetBrake,
+            "SetSteer", &VehicleComponent::SetSteer,
+            "SetHandbrake", &VehicleComponent::SetHandbrake,
+            "SetGear", [](VehicleComponent& self, sol::object gear)
+            {
+                // "auto" or a number: -1 reverse, 0 neutral, 1.. forward
+                if (gear.is<std::string>()) self.SetGear(1000);
+                else if (gear.is<int>()) self.SetGear(gear.as<int>());
+            },
+            "GetSpeed", &VehicleComponent::GetSpeed,
+            "GetVelocity", &VehicleComponent::GetVelocity,
+            "GetRPM", &VehicleComponent::GetRPM,
+            "GetGear", &VehicleComponent::GetGear,
+            "GetWheelCount", &VehicleComponent::GetWheelCount,
+            "IsWheelOnGround", [](VehicleComponent& self, int wheel) { return self.IsWheelOnGround(wheel - 1); },
+            "IsOnGround", &VehicleComponent::IsOnGround,
+            "Teleport", sol::overload(
+                [](VehicleComponent& self, const Math::Matrix& transform) { self.Teleport(transform); },
+                [](VehicleComponent& self, const Math::Vector3& position, sol::optional<float> yawDegrees)
+                {
+                    Math::Matrix transform = Math::Matrix::MakeRotationY(yawDegrees.value_or(0.0f) * 3.14159265f / 180.0f);
+                    transform.SetPosition(position);
+                    self.Teleport(transform);
+                }),
+            "AddImpulse", [](VehicleComponent& self, const Math::Vector3& impulse, sol::optional<Math::Vector3> position)
+            {
+                self.AddImpulse(impulse, position.value_or(self.GetOwner()->GetWorldMatrix().GetPosition()));
+            }
+        );
+
+        // Picking up and carrying: a Grabber (on the camera) holds objects that have a Grabbable component
+        m_lua.new_usertype<GrabberComponent>("GrabberComponent", sol::no_constructor,
+            "GetAimedObject", &GrabberComponent::GetAimedObject,
+            "CanGrab", &GrabberComponent::CanGrab,
+            "CanDrag", &GrabberComponent::CanDrag,
+            "IsDragging", &GrabberComponent::IsDragging,
+            "GetStrain", &GrabberComponent::GetStrain,
+            "GetMoveSpeedFactor", &GrabberComponent::GetMoveSpeedFactor,
+            "GetTimeSinceDragBreak", &GrabberComponent::GetTimeSinceDragBreak,
+            "GetMaxMass", [](GrabberComponent& self) { return self.GetSettings().MaxMass; },
+            "Grab", sol::overload(
+                [](GrabberComponent& self) { return self.Grab(); },
+                [](GrabberComponent& self, GameObject* object) { return self.Grab(object); }),
+            "Release", &GrabberComponent::Release,
+            "Throw", &GrabberComponent::Throw,
+            "Rotate", &GrabberComponent::Rotate,
+            "IsHolding", &GrabberComponent::IsHolding,
+            "GetHeldObject", &GrabberComponent::GetHeldObject,
+            "IsRotating", &GrabberComponent::IsRotating,
+            "GetHoldDistance", &GrabberComponent::GetHoldDistance,
+            "SetHoldDistance", &GrabberComponent::SetHoldDistance,
+            "GetHoldPoint", &GrabberComponent::GetHoldPoint,
+            "SetBuiltInControls", [](GrabberComponent& self, bool enabled) { self.GetSettings().BuiltInControls = enabled; },
+            "GetBuiltInControls", [](GrabberComponent& self) { return self.GetSettings().BuiltInControls; }
+        );
+        // Ropes: tie and untie the ends while playing. No object / nil = the world; no point = where the end is now
+        auto ropeAttach = [](int end)
+        {
+            return sol::overload(
+                [end](RopeComponent& self) { self.Attach(end, nullptr, nullptr); },
+                [end](RopeComponent& self, GameObject* object) { self.Attach(end, object, nullptr); },
+                [end](RopeComponent& self, const Math::Vector3& point) { self.Attach(end, nullptr, &point); },
+                [end](RopeComponent& self, GameObject* object, const Math::Vector3& point) { self.Attach(end, object, &point); });
+        };
+        m_lua.new_usertype<RopeComponent>("RopeComponent", sol::no_constructor,
+            "AttachStart", ropeAttach(RopeComponent::HandleStart),
+            "AttachEnd", ropeAttach(RopeComponent::HandleEnd),
+            "DetachStart", [](RopeComponent& self) { self.Detach(RopeComponent::HandleStart); },
+            "DetachEnd", [](RopeComponent& self) { self.Detach(RopeComponent::HandleEnd); },
+            "IsStartAttached", [](RopeComponent& self) { return self.IsAttached(RopeComponent::HandleStart); },
+            "IsEndAttached", [](RopeComponent& self) { return self.IsAttached(RopeComponent::HandleEnd); },
+            "GetStartObject", [](RopeComponent& self) { return self.GetAttachedObject(RopeComponent::HandleStart); },
+            "GetEndObject", [](RopeComponent& self) { return self.GetAttachedObject(RopeComponent::HandleEnd); },
+            "GetStartPoint", [](RopeComponent& self) { return self.GetEndPoint(RopeComponent::HandleStart); },
+            "GetEndPoint", [](RopeComponent& self) { return self.GetEndPoint(RopeComponent::HandleEnd); },
+            "GetPoints", [](RopeComponent& self) { return sol::as_table(self.GetPoints()); },
+            "IsSimulated", &RopeComponent::IsSimulated,
+            "GetLength", &RopeComponent::GetCurrentLength,
+            "Rebuild", &RopeComponent::Rebuild,
+            // Settings: used when the rope is built (play start or Rebuild), Color right away
+            "SetLength", [](RopeComponent& self, float length) { self.GetSettings().Length = std::max(length, 0.0f); },
+            "SetSegments", [](RopeComponent& self, int segments) { self.GetSettings().Segments = std::clamp(segments, 2, 64); },
+            "GetSegments", [](RopeComponent& self) { return self.GetSettings().Segments; },
+            "SetRadius", [](RopeComponent& self, float radius) { self.GetSettings().Radius = std::max(radius, 0.001f); },
+            "GetRadius", [](RopeComponent& self) { return self.GetSettings().Radius; },
+            "SetDamping", [](RopeComponent& self, float damping) { self.GetSettings().Damping = std::max(damping, 0.0f); },
+            "GetStretchedLength", &RopeComponent::GetStretchedLength,
+            "SetElastic", [](RopeComponent& self, bool elastic) { self.GetSettings().Elastic = elastic; },
+            "IsElastic", [](RopeComponent& self) { return self.GetSettings().Elastic; },
+            "SetStiffness", [](RopeComponent& self, float stiffness) { self.GetSettings().Stiffness = std::max(stiffness, 1.0f); },
+            "SetMaxStretch", [](RopeComponent& self, float share) { self.GetSettings().MaxStretch = std::max(share, 0.0f); },
+            "SetStretchDamping", [](RopeComponent& self, float ratio) { self.GetSettings().StretchDamping = std::clamp(ratio, 0.0f, 2.0f); },
+            "SetColor", [](RopeComponent& self, const Math::Vector3& color, sol::optional<float> alpha)
+            {
+                self.GetSettings().Color = Math::Vector4(color.x, color.y, color.z, alpha.value_or(1.0f));
+            }
+        );
+        m_lua.new_usertype<CompoundBodyComponent>("CompoundBodyComponent", sol::no_constructor,
+            "GetMass", &CompoundBodyComponent::GetMass,
+            "GetPartCount", &CompoundBodyComponent::GetPartCount,
+            "GetVelocity", &CompoundBodyComponent::GetLinearVelocity,
+            "SetVelocity", &CompoundBodyComponent::SetLinearVelocity,
+            "GetAngularVelocity", &CompoundBodyComponent::GetAngularVelocity,
+            "AddImpulse", &CompoundBodyComponent::AddImpulse,
+            "AddImpulseAtPosition", &CompoundBodyComponent::AddImpulseAtPosition
+        );
+        m_lua.new_usertype<GrabbableComponent>("GrabbableComponent", sol::no_constructor,
+            "IsHeld", &GrabbableComponent::IsHeld,
+            "GetHolder", [](GrabbableComponent& self) -> GameObject* { return self.GetHolder() ? self.GetHolder()->GetOwner() : nullptr; },
+            "GetMass", &GrabbableComponent::GetMass
+        );
+        // The object a grabber is carrying (the first holding one), nil when nothing is carried
+        // How much a player carrying or dragging something should slow down: the lowest of every grabber's factor
+        m_lua.set_function("GetCarrySpeedFactor", []()
+        {
+            float factor = 1.0f;
+            for (GrabberComponent* grabber : GrabberComponent::GetAll())
+            {
+                if (grabber->GetOwner()->IsActive())
+                {
+                    factor = std::min(factor, grabber->GetMoveSpeedFactor());
+                }
+            }
+            return factor;
+        });
+        m_lua.set_function("GetHeldObject", []() -> GameObject*
+        {
+            for (GrabberComponent* grabber : GrabberComponent::GetAll()) if (GameObject* held = grabber->GetHeldObject()) return held;
+            return nullptr;
+        });
+        m_lua.set_function("IsRotatingHeldObject", []()
+        {
+            for (GrabberComponent* grabber : GrabberComponent::GetAll()) if (grabber->IsHolding() && grabber->IsRotating()) return true;
+            return false;
+        });
+
         // Terrain queries in world space. Layers are 1-based like Lua tables, holes and points off the terrain give nil
         m_lua.new_usertype<TerrainComponent>("TerrainComponent", sol::no_constructor,
             "GetHeight", [](TerrainComponent& self, const Math::Vector3& position) -> sol::optional<float>
@@ -1955,6 +2123,7 @@ void Script::SetBindings()
         // ---- Physics
         m_lua.set_function("Raycast", &Physics::Raycast);
         m_lua.set_function("RaycastIgnore", &Physics::RaycastIgnore);
+        m_lua.set_function("RaycastStatic", &Physics::RaycastStatic);
         // The height of the terrain under (or over) a point: the highest terrain at that x, z, nil when there is none
         m_lua.set_function("GetTerrainHeight", [](const Math::Vector3& position) -> sol::optional<float>
         {
@@ -1991,6 +2160,41 @@ void Script::SetBindings()
                 return true;
             }
             return false;
+        });
+
+        // Trees (TreeCutting.h): fell a standing tree / cut a piece where the ray hits
+        m_lua.set_function("CutTree", [](const Math::Vector3& origin, const Math::Vector3& direction, sol::optional<float> maxDistance, sol::optional<GameObject*> ignore)
+        {
+            return TreeCutting::Cut(origin, direction, maxDistance.value_or(3.0f), ignore.value_or(nullptr));
+        });
+        // Two results: whether it can cut, and why not when the ray hits a tree that can't be cut there (else nil)
+        m_lua.set_function("CanCutTree", [](const Math::Vector3& origin, const Math::Vector3& direction, sol::optional<float> maxDistance, sol::optional<GameObject*> ignore)
+        {
+            std::string reason;
+            const bool can = TreeCutting::CanCut(origin, direction, maxDistance.value_or(3.0f), ignore.value_or(nullptr), &reason);
+            return std::make_tuple(can, reason.empty() ? sol::optional<std::string>() : sol::optional<std::string>(reason));
+        });
+        m_lua.set_function("IsTreePiece", [](GameObject* object)
+        {
+            return object != nullptr && object->GetComponentOfType<TreePieceComponent>() != nullptr;
+        });
+        m_lua.set_function("SetTreeCutSettings", [](sol::table values)
+        {
+            TreeCutting::Settings& settings = TreeCutting::GetSettings();
+            settings.WoodDensity = values.get_or("WoodDensity", settings.WoodDensity);
+            settings.BranchStrength = values.get_or("BranchStrength", settings.BranchStrength);
+            settings.BranchStiffness = values.get_or("BranchStiffness", settings.BranchStiffness);
+            settings.BranchDamping = values.get_or("BranchDamping", settings.BranchDamping);
+            settings.BranchSwing = values.get_or("BranchSwing", settings.BranchSwing);
+            settings.MinBranchRadius = values.get_or("MinBranchRadius", settings.MinBranchRadius);
+            settings.TopBranchCull = values.get_or("TopBranchCull", settings.TopBranchCull);
+            settings.MinPieceLength = values.get_or("MinPieceLength", settings.MinPieceLength);
+            settings.CutGap = values.get_or("CutGap", settings.CutGap);
+            settings.FellPush = values.get_or("FellPush", settings.FellPush);
+            settings.MaxAimDistance = values.get_or("MaxAimDistance", settings.MaxAimDistance);
+            settings.BranchFadeDelay = values.get_or("BranchFadeDelay", settings.BranchFadeDelay);
+            settings.BranchFadeTime = values.get_or("BranchFadeTime", settings.BranchFadeTime);
+            settings.RollingResistance = values.get_or("RollingResistance", settings.RollingResistance);
         });
 
         // ---- Rendering & GUI
@@ -2175,6 +2379,14 @@ void Script::AddComponentToGameObject(GameObject* gameObject, const std::string&
         
 
 
+        return;
+    }
+    else if (componentName == "Rope")
+    {
+        // Built on its first Update, tied to this object (Attach Start) and laid out along its down axis
+        component = ComponentFactory::CreateComponent(gameObject, Component::Type::Rope);
+        gameObject->AddComponent(component);
+        component->Start();
         return;
     }
     else if (componentName == "CubeCollider")

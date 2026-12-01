@@ -18,8 +18,13 @@
 #include "ReflectionProbeComponent.h"
 #include "GIVolumeComponent.h"
 #include "NavMeshBoundsComponent.h"
+#include "VehicleComponent.h"
+#include "GrabbableComponent.h"
+#include "GrabberComponent.h"
 #include "RagdollComponent.h"
 #include "ArmIKComponent.h"
+#include "CompoundBodyComponent.h"
+#include "RopeComponent.h"
 
 // Macros to create components
 #define CREATE_OR_DUPLICATE_COMPONENT(component, componentType, componentClass) \
@@ -66,7 +71,12 @@
     COMPONENT(ReflectionProbeComponent,     Component::Type::ReflectionProbe,       "Reflection Probe Component",       1) \
     COMPONENT(GIVolumeComponent,            Component::Type::GIVolume,              "GI Volume Component",              1) \
     COMPONENT(RagdollComponent,             Component::Type::Ragdoll,               "Ragdoll Component",                1)     COMPONENT(ArmIKComponent,               Component::Type::ArmIK,                 "Arm IK Component",                 1) \
-    COMPONENT(NavMeshBoundsComponent,       Component::Type::NavMeshBounds,         "Navigation Bounds Component",      1)
+    COMPONENT(NavMeshBoundsComponent,       Component::Type::NavMeshBounds,         "Navigation Bounds Component",      1) \
+    COMPONENT(VehicleComponent,             Component::Type::Vehicle,               "Vehicle Component",                1) \
+    COMPONENT(GrabbableComponent,           Component::Type::Grabbable,             "Grabbable Component",              1) \
+    COMPONENT(GrabberComponent,             Component::Type::Grabber,               "Grabber Component",                1) \
+    COMPONENT(CompoundBodyComponent,        Component::Type::CompoundBody,          "Compound Body Component",          1) \
+    COMPONENT(RopeComponent,                Component::Type::Rope,                  "Rope Component",                   1)
 
 // Map Type to Name
 const std::unordered_map<Component::Type, std::string> ComponentFactory::ComponentTypes = {

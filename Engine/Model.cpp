@@ -391,24 +391,29 @@ void Model::SaveSkinnedSubmesh(WriteObject& writeObject, const SubMesh& subMesh)
 	}
 }
 
-void Model::AddSubMeshBound(SubMesh& subMesh)
+void Model::AddSubMeshBound(SubMesh& subMesh, const Math::Matrix& parent)
 {
+	const Math::Matrix matrix = subMesh.m_localMatrix * parent;
 	if (subMesh.m_mesh)
 	{
-		auto subMeshMinBound = subMesh.m_mesh->GetBoundingBoxMin().Transform(subMesh.m_localMatrix);
-		auto subMeshMaxBound = subMesh.m_mesh->GetBoundingBoxMax().Transform(subMesh.m_localMatrix);
-
-		m_minBounds.x = std::min(m_minBounds.x, subMeshMinBound.x);
-		m_minBounds.y = std::min(m_minBounds.y, subMeshMinBound.y);
-		m_minBounds.z = std::min(m_minBounds.z, subMeshMinBound.z);
-		m_maxBounds.x = std::max(m_maxBounds.x, subMeshMaxBound.x);
-		m_maxBounds.y = std::max(m_maxBounds.y, subMeshMaxBound.y);
-		m_maxBounds.z = std::max(m_maxBounds.z, subMeshMaxBound.z);
+		// All eight corners: a rotated part's min and max corners alone don't bound it
+		const Math::Vector3 low = subMesh.m_mesh->GetBoundingBoxMin();
+		const Math::Vector3 high = subMesh.m_mesh->GetBoundingBoxMax();
+		for (int corner = 0; corner < 8; corner++)
+		{
+			const Math::Vector3 point = Math::Vector3((corner & 1) ? high.x : low.x, (corner & 2) ? high.y : low.y, (corner & 4) ? high.z : low.z).Transform(matrix);
+			m_minBounds.x = std::min(m_minBounds.x, point.x);
+			m_minBounds.y = std::min(m_minBounds.y, point.y);
+			m_minBounds.z = std::min(m_minBounds.z, point.z);
+			m_maxBounds.x = std::max(m_maxBounds.x, point.x);
+			m_maxBounds.y = std::max(m_maxBounds.y, point.y);
+			m_maxBounds.z = std::max(m_maxBounds.z, point.z);
+		}
 	}
 
 	for (auto& child : subMesh.m_submeshes)
 	{
-		AddSubMeshBound(child);
+		AddSubMeshBound(child, matrix);
 	}
 }
 

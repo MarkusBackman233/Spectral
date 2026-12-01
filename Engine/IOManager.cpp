@@ -1253,7 +1253,9 @@ void IOManager::ProcessNode(Model* model, const std::filesystem::path& path, aiN
         }
         else
         {
-            child.m_localMatrix = accTransform;
+            // The node's own transform too: with only the parent's, a mesh on a transformed node (parts placed by
+            // their nodes, instances of one mesh) landed where its raw vertices are
+            child.m_localMatrix = matrix;
         }
 
         ProcessMesh(model, path, scene->mMeshes[subMeshId], scene, child, materialOverride);

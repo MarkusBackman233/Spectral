@@ -13,5 +13,6 @@ private:
 	static void LoadCubeMesh();
 	static void LoadPlaneMesh();
 	static void LoadSphereMesh();
+	static void LoadCylinderMesh();
 };
 

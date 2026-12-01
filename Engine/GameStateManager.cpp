@@ -56,6 +56,10 @@ void GameStateManager::Update(float deltaTime)
             CpuScope("  Physics");
             Physics::Simulate(gameDeltaTime);
         }
+        {
+            CpuScope("  Late updates");
+            objectManager->LateUpdate(gameDeltaTime);
+        }
         // The game UI animates in real time, also while paused
         Script::UpdateRuntimeState(deltaTime);
         if (GameObject* cameraObject = objectManager->GetMainCameraGameObject())

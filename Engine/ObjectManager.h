@@ -41,6 +41,8 @@ public:
 	void Start();
 	void Reset();
 	void Update(float deltaTime);
+	// After the physics steps of the frame, every active component's LateUpdate
+	void LateUpdate(float deltaTime);
 	void Render();
 
 	GameObject* GetMainCameraGameObject();

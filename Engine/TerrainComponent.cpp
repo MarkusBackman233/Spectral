@@ -1326,6 +1326,41 @@ void TerrainComponent::Reset()
 {
     m_detailCollisionWanted = false;
     ReleaseDetailCollision();
+    if (!m_removedDetails.empty() && m_data)
+    {
+        for (auto& [modelName, pose] : m_removedDetails)
+        {
+            m_data->Details[modelName].push_back(pose);
+        }
+        m_data->DetailsChanged();
+        m_data->Dirty = m_dirtyBeforeRemovals;
+    }
+    m_removedDetails.clear();
+}
+
+bool TerrainComponent::RemovePaintedDetail(const std::string& modelName, size_t index)
+{
+    if (!HasData())
+    {
+        return false;
+    }
+    auto it = m_data->Details.find(modelName);
+    if (it == m_data->Details.end() || index >= it->second.size())
+    {
+        return false;
+    }
+    if (m_removedDetails.empty())
+    {
+        m_dirtyBeforeRemovals = m_data->Dirty;
+    }
+    m_removedDetails.emplace_back(modelName, it->second[index]);
+    it->second.erase(it->second.begin() + index);
+    m_data->DetailsChanged();
+    if (m_detailCollisionWanted)
+    {
+        BuildDetailCollision();
+    }
+    return true;
 }
 
 void TerrainComponent::ReleaseDetailCollision()

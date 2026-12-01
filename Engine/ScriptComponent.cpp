@@ -38,6 +38,14 @@ void ScriptComponent::Update(float deltaTime)
     }
 }
 
+void ScriptComponent::LateUpdate(float deltaTime)
+{
+    if (m_script)
+    {
+        m_script->LateUpdate(deltaTime);
+    }
+}
+
 Json::Object ScriptComponent::SaveComponent()
 {
     Json::Object object;

@@ -48,6 +48,9 @@ public:
 	void PlayAudio();
 	void StopAudio();
 	void SetVolume(float volume);
+	void SetPitch(float pitch);
+	float GetPitch();
+	float GetVolume();
 	void SetLooping(bool looping);
 	void SetLocalize(bool localize);
 	void SetDistance(float minDistance, float maxDistance);

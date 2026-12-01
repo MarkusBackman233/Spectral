@@ -400,6 +400,10 @@ public:
 
 	physx::PxRigidActor* GetActor();
 
+	// Takes a painted detail out while the game plays (a felled tree becomes objects, TreeCutting.h). Its collision is
+	// rebuilt right away, so nothing spawned in its place starts inside it. Reset puts every removed copy back
+	bool RemovePaintedDetail(const std::string& modelName, size_t index);
+
 #ifdef EDITOR
 	// Inspector UI for a new terrain: size and how to start it (flat, height map, generated)
 	void CreationEditor();
@@ -440,6 +444,8 @@ private:
 	physx::PxRigidActor* m_detailActor = nullptr;
 	unsigned int m_detailCollisionVersion = 0;
 	bool m_detailCollisionWanted = false; // Between Start and Reset
+	std::vector<std::pair<std::string, Math::Matrix>> m_removedDetails; // RemovePaintedDetail, put back on Reset
+	bool m_dirtyBeforeRemovals = false;
 	std::vector<physx::PxShape*> m_chunkShapes;
 	std::vector<unsigned int> m_chunkPhysicsVersion;
 	Math::Matrix m_actorPose;

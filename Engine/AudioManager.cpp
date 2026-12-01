@@ -218,7 +218,8 @@ void AudioManager::RenderBlock(float* output)
         }
 
         // Read one block with linear resampling from the file rate to the device rate
-        const double step = static_cast<double>(file.getSampleRate()) / static_cast<double>(m_sampleRate);
+        // Pitch scales the rate the file is read at (higher and faster)
+        const double step = static_cast<double>(file.getSampleRate()) / static_cast<double>(m_sampleRate) * std::clamp(static_cast<double>(settings.Pitch), 0.05, 8.0);
         double position = audioComp->GetPlayPosition();
         bool finished = false;
         for (int i = 0; i < BlockSize; i++)

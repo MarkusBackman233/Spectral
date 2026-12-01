@@ -32,7 +32,9 @@ public:
 
     PxQueryHitType::Enum postFilter(
         const PxFilterData&,
-        const PxQueryHit&) override
+        const PxQueryHit&,
+        const PxShape*,
+        const PxRigidActor*) override
     {
         return PxQueryHitType::eNONE;
     }
@@ -67,7 +69,9 @@ public:
 
     PxQueryHitType::Enum postFilter(
         const PxFilterData&,
-        const PxQueryHit&) override
+        const PxQueryHit&,
+        const PxShape*,
+        const PxRigidActor*) override
     {
         return PxQueryHitType::eBLOCK;
     }
@@ -142,6 +146,21 @@ Physics::RaycastHit Physics::RaycastIgnore(const Math::Vector3& origin, const Ma
 }
 
 
+
+Physics::RaycastHit Physics::RaycastStatic(const Math::Vector3& origin, const Math::Vector3& direction, float maxDistance)
+{
+    PxVec3 unitDirection;
+    if (!PrepareDirection(direction, unitDirection) || maxDistance <= 0.0f)
+    {
+        return RaycastHit{};
+    }
+    // eSTATIC without eDYNAMIC: only PxRigidStatic actors are tested
+    PxQueryFilterData filterData(PxQueryFlag::eSTATIC);
+    filterData.data.word0 = 1;
+    PxRaycastBuffer pxhit;
+    PhysXManager::GetInstance()->GetScene()->raycast(PhysXManager::Vector3ToPxVector3(origin), unitDirection, maxDistance, pxhit, PxHitFlag::eDEFAULT, filterData);
+    return ToRaycastHit(pxhit);
+}
 
 Physics::RaycastHit Physics::RaycastComponent(const Math::Vector3& origin, const Math::Vector3& direction, float maxDistance, Component* component)
 {

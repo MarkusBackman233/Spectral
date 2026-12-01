@@ -30,6 +30,7 @@ void DefaultAssets::Load()
     LoadCubeMesh();
     LoadPlaneMesh();
     LoadSphereMesh();
+    LoadCylinderMesh();
 
 
 }
@@ -272,6 +273,67 @@ void DefaultAssets::LoadPlaneMesh()
     mesh->vertexes.back().uv = Math::Vector2((float)1.5, (float)1.5);
     mesh->indices32 = { 0,1,2,0,2,3, };
     model->m_filename = "Default Plane";
+    mesh->CalculateBoundingBox();
+    mesh->CreateVertexAndIndexBuffer(Render::GetDevice());
+    model->CalculateBoundingBox();
+    ResourceManager::GetInstance()->AddResource<Model>(model);
+}
+
+// Radius 1 around the x axis from x = -1 to 1 (a wheel needs no rotation), 32 sides, capped
+void DefaultAssets::LoadCylinderMesh()
+{
+    auto model = std::make_shared<Model>();
+    model->m_root.m_mesh = std::make_shared<Mesh>("Cylinder");
+    model->GetMaterials().push_back(ResourceManager::GetInstance()->GetResource<DefaultMaterial>("Default.material"));
+    auto mesh = model->m_root.m_mesh;
+    const int sides = 32;
+    const float pi = 3.14159265f;
+    auto vertex = [&](const Math::Vector3& position, const Math::Vector3& normal, const Math::Vector3& tangent, const Math::Vector2& uv)
+    {
+        mesh->vertexes.push_back(Mesh::Vertex());
+        mesh->vertexes.back().position = position;
+        mesh->vertexes.back().normal = normal;
+        mesh->vertexes.back().tangent = tangent;
+        mesh->vertexes.back().uv = uv;
+    };
+    // Side: a seam column twice so the uv wraps
+    for (int i = 0; i <= sides; i++)
+    {
+        const float angle = 2.0f * pi * i / sides;
+        const float y = std::cos(angle), z = std::sin(angle);
+        const Math::Vector3 normal(0.0f, y, z);
+        const Math::Vector3 tangent(0.0f, -z, y);
+        const float u = static_cast<float>(i) / sides * 2.0f;
+        vertex(Math::Vector3(-1.0f, y, z), normal, tangent, Math::Vector2(u, 0.0f));
+        vertex(Math::Vector3(1.0f, y, z), normal, tangent, Math::Vector2(u, 1.0f));
+    }
+    for (int i = 0; i < sides; i++)
+    {
+        const uint32_t a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+        mesh->indices32.insert(mesh->indices32.end(), { a, b, c, b, d, c });
+    }
+    // Caps
+    for (int side = 0; side < 2; side++)
+    {
+        const float x = side == 0 ? -1.0f : 1.0f;
+        const Math::Vector3 normal(x, 0.0f, 0.0f);
+        const uint32_t center = static_cast<uint32_t>(mesh->vertexes.size());
+        vertex(Math::Vector3(x, 0.0f, 0.0f), normal, Math::Vector3(0.0f, 0.0f, 1.0f), Math::Vector2(0.5f, 0.5f));
+        for (int i = 0; i < sides; i++)
+        {
+            const float angle = 2.0f * pi * i / sides;
+            const float y = std::cos(angle), z = std::sin(angle);
+            vertex(Math::Vector3(x, y, z), normal, Math::Vector3(0.0f, 0.0f, 1.0f), Math::Vector2(0.5f + z * 0.5f, 0.5f - y * 0.5f));
+        }
+        for (int i = 0; i < sides; i++)
+        {
+            const uint32_t p = center + 1 + i, q = center + 1 + (i + 1) % sides;
+            // Same winding as the cube: cross(b - a, c - a) points into the surface
+            if (side == 0) mesh->indices32.insert(mesh->indices32.end(), { center, p, q });
+            else mesh->indices32.insert(mesh->indices32.end(), { center, q, p });
+        }
+    }
+    model->m_filename = "Default Cylinder";
     mesh->CalculateBoundingBox();
     mesh->CreateVertexAndIndexBuffer(Render::GetDevice());
     model->CalculateBoundingBox();

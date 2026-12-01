@@ -8,6 +8,7 @@
 #include "Intersection.h"
 #include "MeshComponent.h"
 #include "ArmIKComponent.h"
+#include "RopeComponent.h"
 #include "TerrainComponent.h"
 #include "BrushComponent.h"
 #include "LightComponent.h"
@@ -251,10 +252,15 @@ bool ObjectSelector::HandleSelectedBone(Editor* editor)
     auto meshComponent = selected->GetComponentOfType<MeshComponent>();
     // A newly selected object is always moved as a whole first
     auto armIK = selected->GetComponentOfType<ArmIKComponent>();
+    auto rope = selected->GetComponentOfType<RopeComponent>();
     if (selected != m_boneEditObject)
     {
         m_boneEditObject = selected;
         m_boneEditState.clear();
+        if (rope)
+        {
+            rope->SetEditedHandle(RopeComponent::HandleNone);
+        }
         if (meshComponent)
         {
             meshComponent->SetSelectedBone(-1);
@@ -280,6 +286,25 @@ bool ObjectSelector::HandleSelectedBone(Editor* editor)
         if (!m_boneEditState.empty() && !editor->IsGizmoInUse())
         {
             editor->AddUndoAction(UndoComponent::Changed(selected, armIK.get(), m_boneEditState));
+            m_boneEditState.clear();
+        }
+        return true;
+    }
+    // "Move Start" / "Move End" of a rope: the gizmo moves that end (a point, translation only)
+    if (rope && rope->GetEditedHandle() != RopeComponent::HandleNone && m_selectedGameObjects.size() == 1)
+    {
+        Math::Matrix handleWorld = Math::Matrix::MakeTranslation(rope->GetHandleWorld(rope->GetEditedHandle()));
+        if (editor->EditTransform(handleWorld, true) && editor->IsGizmoInUse())
+        {
+            if (m_boneEditState.empty())
+            {
+                m_boneEditState = UndoComponent::SaveState(rope.get());
+            }
+            rope->SetHandleWorld(rope->GetEditedHandle(), handleWorld.GetPosition());
+        }
+        if (!m_boneEditState.empty() && !editor->IsGizmoInUse())
+        {
+            editor->AddUndoAction(UndoComponent::Changed(selected, rope.get(), m_boneEditState));
             m_boneEditState.clear();
         }
         return true;

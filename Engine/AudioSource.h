@@ -16,6 +16,7 @@ public:
 		float MaxDistance = 200.0f;
 		float Rolloff = 1.0f;
 		float Volume = 1.0f;
+		float Pitch = 1.0f;		// playback rate: 2 = an octave up and twice as fast (engine sounds follow the RPM with it)
 		bool Looping = false;
 		bool PlayOnStart = false;
 		bool Mono = true;

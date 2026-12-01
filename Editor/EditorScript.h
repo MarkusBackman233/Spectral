@@ -29,7 +29,7 @@
 //   moveto <x> <y> <frames> / aimto <x y z> <frames>   the same, moving there over several frames (drags)
 //   down / up / click / dblclick     left mouse button
 //   rdown / rup                      right mouse button
-//   wheel <delta>                    mouse wheel (scrolls panels; ctrl+click a field to type a value into it)
+//   wheel <delta>                    mouse wheel (scrolls panels, and the game reads it; ctrl+click a field to type a value)
 //   key <name>                       press and release: a-z, 0-9, enter, escape, backspace, delete, tab, space,
 //                                    pageup, pagedown, up, down, left, right, [, ], -, =, f1-f12
 //   hold <ctrl|shift|alt> / release <ctrl|shift|alt>

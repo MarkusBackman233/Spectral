@@ -628,6 +628,8 @@ void EditorScript::RunCommand(const std::string& line)
 		float delta = 0.0f;
 		stream >> delta;
 		ImGui::GetIO().AddMouseWheelEvent(0.0f, delta);
+		// The game's input too (Input:GetMouseWheel, a carried object's distance), like WM_MOUSEWHEEL
+		InputManager::GetInstance()->RegisterMouseWheel(delta);
 	}
 	else if (command == "rdown" || command == "rup")
 	{

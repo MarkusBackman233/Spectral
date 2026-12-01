@@ -226,6 +226,10 @@
     <ClCompile Include="UndoTerrain.cpp" />
     <ClCompile Include="TerrainSelfTest.cpp" />
     <ClCompile Include="VegetationSelfTest.cpp" />
+    <ClCompile Include="VehicleSelfTest.cpp" />
+    <ClCompile Include="GrabSelfTest.cpp" />
+    <ClCompile Include="RopeSelfTest.cpp" />
+    <ClCompile Include="TreeCutSelfTest.cpp" />
     <ClCompile Include="StressTest.cpp" />
     <ClCompile Include="ProfilerWindow.cpp" />
     <ClCompile Include="LevelBuilder.cpp" />

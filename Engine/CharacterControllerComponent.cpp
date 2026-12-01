@@ -44,6 +44,7 @@ void CharacterControllerComponent::Start()
 {
     ReleaseController();
     m_moveDisplacement = Math::Vector3(0.0f, 0.0f, 0.0f);
+    m_collisionEnabled = true;
 
     auto scale = m_owner->GetWorldMatrix().GetScale();
 
@@ -84,20 +85,32 @@ void CharacterControllerComponent::Start()
 
 void CharacterControllerComponent::OnActiveChanged(bool active)
 {
+    ApplyShapeFlags();
+}
+
+void CharacterControllerComponent::SetCollisionEnabled(bool enabled)
+{
+    m_collisionEnabled = enabled;
+    ApplyShapeFlags();
+}
+
+void CharacterControllerComponent::ApplyShapeFlags()
+{
     // A controller's actor can't leave the scene, its shapes stop colliding and being hit instead (a character in a
     // disabled group must not block the player or catch rays)
     if (m_controller == nullptr)
     {
         return;
     }
+    const bool collide = m_collisionEnabled && m_owner->IsActive();
     PxRigidDynamic* actor = m_controller->getActor();
     const PxU32 count = actor->getNbShapes();
     std::vector<PxShape*> shapes(count);
     actor->getShapes(shapes.data(), count);
     for (PxShape* shape : shapes)
     {
-        shape->setFlag(PxShapeFlag::eSIMULATION_SHAPE, active);
-        shape->setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, active);
+        shape->setFlag(PxShapeFlag::eSIMULATION_SHAPE, collide);
+        shape->setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, collide);
     }
 }
 
@@ -112,6 +125,15 @@ void CharacterControllerComponent::Update(float deltaTime)
 {
     if (m_controller == nullptr)
     {
+        return;
+    }
+    if (!m_collisionEnabled)
+    {
+        // Moved by Teleport only (riding in a vehicle): a sweep without collision shapes would still slide along walls
+        m_moveDisplacement = Math::Vector3(0.0f, 0.0f, 0.0f);
+        m_velocity = Math::Vector3(0.0f, 0.0f, 0.0f);
+        m_isOnGround = false;
+        m_owner->SetPosition(PhysXManager::PxVector3ToVector3(m_controller->getPosition()));
         return;
     }
     PxControllerFilters filters;
@@ -194,6 +216,13 @@ void CharacterControllerComponent::Teleport(const Math::Vector3& position)
     if (m_controller)
     {
         m_controller->setPosition(PxExtendedVec3(position.x, position.y, position.z));
+        // setPosition only sets the kinematic actor's target: during the next step the capsule swept from where it was
+        // to the new place and shoved everything on the way with unlimited force. Getting out of a vehicle (ridden with
+        // collision off, the capsule inside the cab) launched the parked vehicle 150 m up. A teleport doesn't travel
+        if (PxRigidDynamic* actor = m_controller->getActor(); actor && actor->getScene())
+        {
+            actor->setGlobalPose(PxTransform(PxVec3(position.x, position.y, position.z), actor->getGlobalPose().q));
+        }
     }
     m_owner->SetPosition(position);
 }

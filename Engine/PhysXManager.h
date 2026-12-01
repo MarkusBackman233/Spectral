@@ -8,9 +8,12 @@
 #include <cooking/PxCooking.h>
 #include "Vector3.h"
 #include "Matrix.h"
+#include "iPhysics.h"
 class Mesh;
 class Model;
 class GameObject;
+class VehicleComponent;
+class MeshComponent;
 struct SubMesh;
 using namespace physx;
 
@@ -46,6 +49,9 @@ public:
 	static std::unordered_map<PhysicsShape, std::string> PhysicsShapeToString;
 
 
+	// Simulation filter word0 bits (CustomFilterShader)
+	static constexpr PxU32 FilterStaticOnly = 1; // Collides with static actors only
+
 	enum CollisionGroup
 	{
 		GROUP_DEFAULT,
@@ -63,7 +69,7 @@ public:
 
 	PxScene* GetScene() { return m_scene; }
 	PxPhysics* GetPhysics() { return m_physics; }
-	PxCooking* GetCooking() { return m_cooking; }
+	const PxCookingParams& GetCookingParams() const { return m_cookingParams; }
 
 	void TickSimulation(float deltaTime);
 
@@ -88,7 +94,8 @@ public:
 	PxTriangleMesh* CreatePhysxTriangleMesh(Mesh* mesh) const;
 	PxConvexMesh* CreateConvexShape(Model* model);
 
-	void GatherVerticesFromModel(std::vector<PxVec3>& vertices, SubMesh& subMesh);
+	// Every submesh's vertices in model space, with the submesh transforms like the renderer and the triangle mesh
+	void GatherVerticesFromModel(std::vector<PxVec3>& vertices, SubMesh& subMesh, const Math::Matrix& parent = Math::Matrix());
 
 
 	void DetachShapesFromActor(PxRigidActor* actor);
@@ -106,6 +113,17 @@ public:
 	float GetTimeSinceLastSimulationTick() const;
 
 	PxControllerManager* GetControllerManager();
+
+	// Vehicles are stepped before every fixed simulation step (VehicleComponent::StepVehicle)
+	void RegisterVehicle(VehicleComponent* vehicle);
+	void UnregisterVehicle(VehicleComponent* vehicle);
+	// Simulated mesh bodies drawn between their last two steps (MeshComponent::CapturePreviousPose / WriteInterpolatedPose)
+	void RegisterInterpolatedBody(MeshComponent* body);
+	void UnregisterInterpolatedBody(MeshComponent* body);
+	// Other components that own a simulated actor (tree pieces) and are drawn the same way
+	using InterpolatedBody = Physics::InterpolatedBody;
+	void RegisterInterpolatedBody(InterpolatedBody* body);
+	void UnregisterInterpolatedBody(InterpolatedBody* body);
 
 	// Joints created at runtime, released when the simulation is reset
 	PxJoint* CreateJoint(JointType type, PxRigidActor* actorA, PxRigidActor* actorB, const Math::Vector3& worldAnchor, const Math::Vector3& worldAxis);
@@ -137,7 +155,7 @@ private:
 	PxScene* m_scene							= nullptr;
 	PxDefaultCpuDispatcher* m_dispatcher		= nullptr;
 	PxControllerManager* m_controllerManager	= nullptr;
-	PxCooking* m_cooking;
+	PxCookingParams m_cookingParams{ PxTolerancesScale() };
 	physx::PxMaterial* m_defaultMaterial;
 	PxShapeFlags m_defaultShapeFlag;
 
@@ -169,6 +187,9 @@ private:
 	std::map<TriggerObjectPair, int> m_triggerOverlaps;
 	std::vector<TriggerEvent> m_pendingTriggers;
 	std::vector<PxJoint*> m_runtimeJoints;
+	std::vector<VehicleComponent*> m_vehicles;
+	std::vector<MeshComponent*> m_interpolatedBodies;
+	std::vector<InterpolatedBody*> m_otherInterpolatedBodies;
 	std::unordered_map<const Model*, PxConvexMesh*> m_convexMeshCache;
 	std::unordered_map<const Model*, PxTriangleMesh*> m_triangleMeshCache;
 	std::mutex m_convexCacheMutex;

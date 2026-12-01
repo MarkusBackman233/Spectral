@@ -11,6 +11,9 @@ class AudioSourceComponent;
 class NavmeshActorComponent;
 class RagdollComponent;
 class ArmIKComponent;
+class VehicleComponent;
+class GrabbableComponent;
+class GrabberComponent;
 class ObjectManager;
 class Prefab;
 class RigidbodyComponent;
@@ -117,6 +120,9 @@ public:
 	AnimatorComponent*				GetAnimatorComponent() const;
 	RagdollComponent*				GetRagdollComponent() const;
 	ArmIKComponent*					GetArmIKComponent() const;
+	VehicleComponent*				GetVehicleComponent() const;
+	GrabbableComponent*				GetGrabbableComponent() const;
+	GrabberComponent*				GetGrabberComponent() const;
 	LightComponent*					GetLightComponent() const;
 
 	void SetName(const std::string& name);

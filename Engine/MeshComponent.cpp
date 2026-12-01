@@ -1,4 +1,6 @@
 #include "MeshComponent.h"
+#include "VehicleComponent.h"
+#include "CompoundBodyComponent.h"
 #include "Mesh.h"
 #include "iRender.h"
 #include "GameObject.h"
@@ -50,6 +52,14 @@ MeshComponent::~MeshComponent()
 
 void MeshComponent::ReleaseActor()
 {
+    if (m_interpolated)
+    {
+        m_interpolated = false;
+        if (!PhysXManager::IsShutDown())
+        {
+            PhysXManager::GetInstance()->UnregisterInterpolatedBody(this);
+        }
+    }
     if (m_actor && PhysXManager::IsShutDown())
     {
         m_actor = nullptr; // released with the PhysX scene at exit
@@ -94,10 +104,24 @@ void MeshComponent::Start()
     {
         physicsType = PhysXManager::PhysicsType::DynamicActor;
     }
+    // Part of a compound body (Compound Body Component on this object or above it): it collects the shape
+    m_compoundPart = !trigger && physicsType != PhysXManager::PhysicsType::VehicleActor && CompoundBodyComponent::FindFor(m_owner) != nullptr;
+    if (m_compoundPart)
+    {
+        return;
+    }
     if (physicsType == PhysXManager::PhysicsType::VehicleActor)
     {
-        Logger::Error("Vehicle physics is not supported, {} will use a static actor", m_owner->GetName());
-        physicsType = PhysXManager::PhysicsType::StaticActor;
+        // Part of a vehicle's body: the Vehicle component above collects the shape into its own actor
+        for (GameObject* parent = m_owner; parent; parent = parent->GetParent())
+        {
+            if (parent->GetComponentOfType<VehicleComponent>())
+            {
+                return;
+            }
+        }
+        Logger::Warning("{} has physics type Vehicle but no Vehicle component on it or above it, it doesn't collide", m_owner->GetName());
+        return;
     }
 
     m_actor = PhysXManager::GetInstance()->CreateActor(physicsType, m_owner->GetWorldMatrix());
@@ -154,12 +178,18 @@ void MeshComponent::Start()
         {
             rigidActor->setRigidBodyFlag(PxRigidBodyFlag::eENABLE_CCD, m_mass < 5.0f);
         }
+        // Kinematic ones too: a script can make them simulated later (WriteInterpolatedPose skips kinematic bodies)
+        m_hasPreviousPose = false;
+        m_wasAwake = true;
+        m_interpolated = true;
+        PhysXManager::GetInstance()->RegisterInterpolatedBody(this);
     }
 }
 
 void MeshComponent::Reset()
 {
-    if (m_physicsType == PhysXManager::PhysicsType::DynamicActor)
+    // A compound body's part moved with its root, which puts itself back
+    if (m_physicsType == PhysXManager::PhysicsType::DynamicActor && !m_compoundPart)
     {
         m_owner->SetWorldMatrix(m_initialMatrix);
     }
@@ -544,13 +574,44 @@ void MeshComponent::Update(float deltaTime)
         return;
     }
 
-    if (!dynamicActor->isSleeping())
+    // A simulated body's transform is written after the physics steps (WriteInterpolatedPose): read here, before the
+    // frame's steps, it was a frame behind everything written after them, e.g. cargo sank into a moving vehicle's bed
+}
+
+void MeshComponent::CapturePreviousPose()
+{
+    if (PxRigidDynamic* actor = GetDynamicActor())
     {
-        Math::Vector3 scale = m_owner->GetWorldMatrix().GetScale(); // this might cause object to shrink or grow overtime due to floating point precision
-        PxMat44 pxMatrix = m_actor->getGlobalPose();
-        Math::Matrix matrix = *static_cast<Math::Matrix*>((void*)&pxMatrix);
-        m_owner->SetWorldMatrix(Math::Matrix::MakeScale(scale) * matrix);
+        const PxTransform pose = actor->getGlobalPose();
+        const float values[7] = { pose.q.x, pose.q.y, pose.q.z, pose.q.w, pose.p.x, pose.p.y, pose.p.z };
+        std::copy(values, values + 7, m_previousPose);
+        m_hasPreviousPose = true;
     }
+}
+
+void MeshComponent::WriteInterpolatedPose(float alpha)
+{
+    PxRigidDynamic* actor = GetDynamicActor();
+    if (actor == nullptr || m_kinematic || IsTrigger() || !m_owner->IsActive())
+    {
+        return;
+    }
+    // Once more after falling asleep, so the last step's pose is drawn
+    const bool awake = !actor->isSleeping();
+    if (!awake && !m_wasAwake)
+    {
+        return;
+    }
+    m_wasAwake = awake;
+    PxTransform pose = actor->getGlobalPose();
+    if (m_hasPreviousPose && alpha < 1.0f)
+    {
+        const PxTransform previous(PxVec3(m_previousPose[4], m_previousPose[5], m_previousPose[6]), PxQuat(m_previousPose[0], m_previousPose[1], m_previousPose[2], m_previousPose[3]));
+        pose = PxTransform(previous.p + (pose.p - previous.p) * alpha, PxSlerp(alpha, previous.q, pose.q).getNormalized());
+    }
+    const Math::Vector3 scale = m_owner->GetWorldMatrix().GetScale();
+    PxMat44 pxMatrix(pose);
+    m_owner->SetWorldMatrix(Math::Matrix::MakeScale(scale) * *reinterpret_cast<Math::Matrix*>(&pxMatrix));
 }
 
 Json::Object MeshComponent::SaveComponent()
@@ -868,6 +929,9 @@ void MeshComponent::SyncActorToOwner()
     else
     {
         m_actor->setGlobalPose(pose);
+        // Nothing to blend from across a move made by a script
+        m_hasPreviousPose = false;
+        m_wasAwake = true;
     }
 }
 

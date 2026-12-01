@@ -58,6 +58,10 @@ public:
 
 	// Pushes the owners transform to the actor (kinematic target for kinematic actors)
 	void SyncActorToOwner();
+	// Simulated (dynamic, not kinematic) bodies are drawn between their last two physics steps like vehicles, so a
+	// body riding on a vehicle stays where it is drawn (PhysXManager::TickSimulation calls these)
+	void CapturePreviousPose();
+	void WriteInterpolatedPose(float alpha);
 
 	// Runtime physics helpers, mostly used by scripts
 	bool IsDynamic() const;
@@ -153,6 +157,10 @@ private:
 #endif // EDITOR
 
 	void ReleaseActor();
+	float m_previousPose[7] = {}; // physx::PxTransform: quaternion x y z w, position x y z
+	bool m_hasPreviousPose = false;
+	bool m_wasAwake = false;
+	bool m_interpolated = false; // registered with PhysXManager
 
 	physx::PxRigidDynamic* GetDynamicActor() const;
 
@@ -167,6 +175,7 @@ private:
 	// The actor's shape is a triangle mesh: it can't be simulated, and its pose handles mirrored objects
 	bool m_triangleShape = false;
 	bool m_kinematic = false;
+	bool m_compoundPart = false; // Between Start and Reset: a Compound Body Component above holds its shape
 	bool m_visible = true;
 
 	// State scripts can change at runtime, restored on reset

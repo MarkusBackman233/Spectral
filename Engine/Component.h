@@ -29,6 +29,13 @@ public:
 		Ragdoll,
 		ArmIK,
 		NavMeshBounds,
+		Vehicle,
+		Grabbable,
+		Grabber,
+		CompoundBody,
+		// Runtime only (TreeCutting.h): not in the factory's list, never saved or added by hand
+		TreePiece,
+		Rope,
 
 		Num,
 
@@ -44,6 +51,8 @@ public:
 	// Called when the owner is activated or deactivated, e.g. a scene object destroyed by a script during play
 	virtual void OnActiveChanged(bool active) {};
 	virtual void Update(float deltaTime) {};
+	// After the frame's physics steps (cameras following physics bodies)
+	virtual void LateUpdate(float deltaTime) {};
 	virtual void Render() {};
 	
 	virtual Json::Object SaveComponent() { return Json::Object(); }

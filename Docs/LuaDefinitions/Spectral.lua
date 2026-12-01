@@ -53,7 +53,7 @@
 
 ---@alias JointType "Ball"|"Hinge"|"Fixed"
 
----@alias ComponentName "Mesh"|"Light"|"Rigidbody"|"CubeCollider"|"Ragdoll"
+---@alias ComponentName "Mesh"|"Light"|"Rigidbody"|"CubeCollider"|"Ragdoll"|"Rope"
 
 -------------------------------------------------------------------------------- Vector3
 
@@ -218,6 +218,21 @@ function GameObject:GetRagdollComponent() end
 
 ---@return ArmIKComponent?
 function GameObject:GetArmIKComponent() end
+
+---@return VehicleComponent?
+function GameObject:GetVehicleComponent() end
+
+---@return GrabbableComponent?
+function GameObject:GetGrabbableComponent() end
+
+---@return CompoundBodyComponent?
+function GameObject:GetCompoundBodyComponent() end
+
+---@return GrabberComponent?
+function GameObject:GetGrabberComponent() end
+
+---@return RopeComponent?
+function GameObject:GetRopeComponent() end
 
 ---@return TerrainComponent?
 function GameObject:GetTerrainComponent() end
@@ -385,6 +400,293 @@ function CharacterControllerComponent:GetHeight() end
 ---@return Vector3
 function CharacterControllerComponent:GetVelocity() end
 
+---Off: the capsule neither collides nor is hit by rays and Move does nothing (Teleport still works), e.g. riding in a vehicle.
+---@param enabled boolean
+function CharacterControllerComponent:SetCollisionEnabled(enabled) end
+
+---@return boolean
+function CharacterControllerComponent:IsCollisionEnabled() end
+
+---A wheeled vehicle simulated by PhysX: engine, automatic gearbox, suspension and tires. See Docs/Vehicles.md.
+---@class VehicleComponent
+VehicleComponent = {}
+
+---The usual game controls. accelerate -1..1: forward drives (brakes first when rolling backwards), backward brakes and
+---then reverses, 0 coasts and holds the vehicle below 1 m/s. steer -1 left .. 1 right, handbrake 0..1.
+---@param accelerate number
+---@param steer number
+---@param handbrake? number
+function VehicleComponent:SetInput(accelerate, steer, handbrake) end
+
+---Direct control instead of SetInput (until SetInput is called again).
+---@param throttle number 0..1
+function VehicleComponent:SetThrottle(throttle) end
+
+---Direct control instead of SetInput (until SetInput is called again).
+---@param brake number 0..1
+function VehicleComponent:SetBrake(brake) end
+
+---@param steer number -1 left .. 1 right
+function VehicleComponent:SetSteer(steer) end
+
+---@param handbrake number 0..1
+function VehicleComponent:SetHandbrake(handbrake) end
+
+----1 reverse, 0 neutral, 1.. forward, or "auto". Direct control, like SetThrottle.
+---@param gear integer|string
+function VehicleComponent:SetGear(gear) end
+
+---m/s along the vehicle's front, negative when reversing.
+---@return number
+function VehicleComponent:GetSpeed() end
+
+---@return Vector3
+function VehicleComponent:GetVelocity() end
+
+---@return number
+function VehicleComponent:GetRPM() end
+
+----1 reverse, 0 neutral, 1.. forward (during a shift the gear it shifts into).
+---@return integer
+function VehicleComponent:GetGear() end
+
+---@return integer
+function VehicleComponent:GetWheelCount() end
+
+---@param wheel integer 1-based, front axle first
+---@return boolean
+function VehicleComponent:IsWheelOnGround(wheel) end
+
+---Any wheel touches the ground.
+---@return boolean
+function VehicleComponent:IsOnGround() end
+
+---Moves the vehicle and stops it.
+---@param transformOrPosition Transform|Vector3
+---@param yawDegrees? number with a position
+function VehicleComponent:Teleport(transformOrPosition, yawDegrees) end
+
+---@param impulse Vector3
+---@param position? Vector3 world point, the body's center by default
+function VehicleComponent:AddImpulse(impulse, position) end
+
+---A simulated rope. While playing either end can be tied to an object (its body, or pinned at the object) or a world
+---point and let go. A newly tied end is pulled over within a few frames. Calls before the rope is built (its first
+---update) are applied right after.
+---@class RopeComponent
+RopeComponent = {}
+
+---Ties the start: no arguments = pinned in the world where it is; object = to it where the start is now (its body, or
+---pinned at it following it); object + point = to it at that world point; point = pinned in the world there.
+---@overload fun(self: RopeComponent)
+---@overload fun(self: RopeComponent, point: Vector3)
+---@overload fun(self: RopeComponent, object: GameObject?, point: Vector3)
+---@param object GameObject
+function RopeComponent:AttachStart(object) end
+
+---Ties the end, like AttachStart.
+---@overload fun(self: RopeComponent)
+---@overload fun(self: RopeComponent, point: Vector3)
+---@overload fun(self: RopeComponent, object: GameObject?, point: Vector3)
+---@param object GameObject
+function RopeComponent:AttachEnd(object) end
+
+function RopeComponent:DetachStart() end
+function RopeComponent:DetachEnd() end
+
+---@return boolean
+function RopeComponent:IsStartAttached() end
+---@return boolean
+function RopeComponent:IsEndAttached() end
+
+---The object the start is tied to, nil for a world point or a loose start.
+---@return GameObject?
+function RopeComponent:GetStartObject() end
+---@return GameObject?
+function RopeComponent:GetEndObject() end
+
+---@return Vector3
+function RopeComponent:GetStartPoint() end
+---@return Vector3
+function RopeComponent:GetEndPoint() end
+
+---The rope's points from start to end (Segments + 1), empty before it is built.
+---@return Vector3[]
+function RopeComponent:GetPoints() end
+
+---@return boolean
+function RopeComponent:IsSimulated() end
+
+---The rope's length, m.
+---@return number
+function RopeComponent:GetLength() end
+
+---Builds it again from its settings on the next frame (tied ends are set from the settings again).
+function RopeComponent:Rebuild() end
+
+---For the next build (Rebuild or play). 0 with an End Object = the distance between the ends.
+---@param length number
+function RopeComponent:SetLength(length) end
+---@param segments integer
+function RopeComponent:SetSegments(segments) end
+---@return integer
+function RopeComponent:GetSegments() end
+---@param radius number
+function RopeComponent:SetRadius(radius) end
+---@return number
+function RopeComponent:GetRadius() end
+---@param damping number
+function RopeComponent:SetDamping(damping) end
+
+---Elasticity for the next build (Rebuild or play): the ends can be pulled apart past the length against a spring.
+---@param elastic boolean
+function RopeComponent:SetElastic(elastic) end
+---@return boolean
+function RopeComponent:IsElastic() end
+---N per meter the whole rope is stretched (a 10 kg weight stretches it 98 / stiffness m).
+---@param stiffness number
+function RopeComponent:SetStiffness(stiffness) end
+---The most it stretches, share of its length (0.3 = 30%).
+---@param share number
+function RopeComponent:SetMaxStretch(share) end
+---0 = bounces on and on, 1 = settles without bouncing.
+---@param ratio number
+function RopeComponent:SetStretchDamping(ratio) end
+---The length along its points now: more than GetLength() while an elastic rope is stretched.
+---@return number
+function RopeComponent:GetStretchedLength() end
+
+---Color of the drawn rope, right away.
+---@param color Vector3
+---@param alpha? number
+function RopeComponent:SetColor(color, alpha) end
+
+---Picks up and carries objects that have a GrabbableComponent. Put it on the object you look through (the camera).
+---With built-in controls on: Grab Key picks up / drops, Rotate Key + mouse turns it, the scroll wheel moves it nearer /
+---further, Throw Key throws it. Max Force / Max Torque / Throw Impulse against the body's mass decide how it handles.
+---@class GrabberComponent
+GrabberComponent = {}
+
+---The grabbable object under the crosshair within Reach, or nil.
+---@return GameObject?
+function GrabberComponent:GetAimedObject() end
+
+---True when Grab(object) would pick it up: a Grabbable with a simulated body no heavier than Max Mass.
+---@param object GameObject
+---@return boolean
+function GrabberComponent:CanGrab(object) end
+
+---The heaviest body it picks up, kg.
+---@return number
+function GrabberComponent:GetMaxMass() end
+
+---True when Grab(object) would drag it: a grabbable body heavier than Max Mass with Allow Drag on.
+---@param object GameObject
+---@return boolean
+function GrabberComponent:CanDrag(object) end
+
+---Holding something too heavy to lift, by the grabbed point (a spring).
+---@return boolean
+function GrabberComponent:IsDragging() end
+
+---Dragging: the spring's pull / Drag Break Force (it lets go past 1), else 0.
+---@return number
+function GrabberComponent:GetStrain() end
+
+---Seconds since a drag last let go because it was too heavy.
+---@return number
+function GrabberComponent:GetTimeSinceDragBreak() end
+
+---Walking speed multiplier: 1 empty handed, towards Lift Speed carrying Max Mass, Drag Speed dragging.
+---@return number
+function GrabberComponent:GetMoveSpeedFactor() end
+
+---Picks up the aimed object, or the given object wherever it is. False without a GrabbableComponent, for bodies that
+---aren't simulated or are over Max Mass.
+---@param object? GameObject
+---@return boolean
+function GrabberComponent:Grab(object) end
+
+function GrabberComponent:Release() end
+
+---Releases it along the view: speed = Throw Impulse / mass, at most Max Throw Speed.
+function GrabberComponent:Throw() end
+
+---Turns the held object: yaw around the vertical, pitch around the grabber's right axis.
+---@param yawDegrees number
+---@param pitchDegrees number
+function GrabberComponent:Rotate(yawDegrees, pitchDegrees) end
+
+---@return boolean
+function GrabberComponent:IsHolding() end
+
+---@return GameObject?
+function GrabberComponent:GetHeldObject() end
+
+---True while the Rotate Key turns the held object.
+---@return boolean
+function GrabberComponent:IsRotating() end
+
+---Meters from the grabber to the held object's center of mass.
+---@return number
+function GrabberComponent:GetHoldDistance() end
+
+---Kept between the grabber's Hold Distance min and max.
+---@param distance number
+function GrabberComponent:SetHoldDistance(distance) end
+
+---The point the held object is pulled to.
+---@return Vector3
+function GrabberComponent:GetHoldPoint() end
+
+---Off: only scripts pick things up and move them.
+---@param enabled boolean
+function GrabberComponent:SetBuiltInControls(enabled) end
+
+---@return boolean
+function GrabberComponent:GetBuiltInControls() end
+
+---Marks a simulated body as something a GrabberComponent can carry. Its mass decides how it handles.
+---One simulated body made of the object's mesh and every colliding mesh below it.
+---@class CompoundBodyComponent
+CompoundBodyComponent = {}
+
+---kg, 0 in edit mode.
+---@return number
+function CompoundBodyComponent:GetMass() end
+
+---@return integer
+function CompoundBodyComponent:GetPartCount() end
+
+---@return Vector3
+function CompoundBodyComponent:GetVelocity() end
+
+---@param velocity Vector3
+function CompoundBodyComponent:SetVelocity(velocity) end
+
+---@return Vector3
+function CompoundBodyComponent:GetAngularVelocity() end
+
+---@param impulse Vector3
+function CompoundBodyComponent:AddImpulse(impulse) end
+
+---@param impulse Vector3
+---@param position Vector3
+function CompoundBodyComponent:AddImpulseAtPosition(impulse, position) end
+
+---@class GrabbableComponent
+GrabbableComponent = {}
+
+---@return boolean
+function GrabbableComponent:IsHeld() end
+
+---The object of the grabber holding it.
+---@return GameObject?
+function GrabbableComponent:GetHolder() end
+
+---@return number kg
+function GrabbableComponent:GetMass() end
+
 
 ---@class AudioSourceComponent
 AudioSourceComponent = {}
@@ -402,6 +704,16 @@ function AudioSourceComponent:IsPlaying() end
 
 ---@param volume number 0 to 1
 function AudioSourceComponent:SetVolume(volume) end
+
+---@return number
+function AudioSourceComponent:GetVolume() end
+
+---Playback rate: 1 = as recorded, 2 = an octave up and twice as fast (0.05..8). Can change every frame while playing.
+---@param pitch number
+function AudioSourceComponent:SetPitch(pitch) end
+
+---@return number
+function AudioSourceComponent:GetPitch() end
 
 ---@param looping boolean
 function AudioSourceComponent:SetLooping(looping) end
@@ -1066,6 +1378,19 @@ Navigation = nil
 ---@return GameObject?
 function GetGameObjectWithName(name) end
 
+---The object a GrabberComponent is carrying, nil when nothing is.
+---@return GameObject?
+function GetHeldObject() end
+
+---The lowest walking speed multiplier of every active GrabberComponent (carrying or dragging something heavy): multiply
+---the player's speed with it.
+---@return number
+function GetCarrySpeedFactor() end
+
+---True while the carried object's Rotate Key turns it (stop mouse look meanwhile).
+---@return boolean
+function IsRotatingHeldObject() end
+
 ---The material asset with that file name ("Water.material"), shared by every object using it. Shader values set on it
 ---are undone when the game stops.
 ---@param name string
@@ -1082,7 +1407,8 @@ function FindGameObjectsWithPrefix(prefix) end
 ---@return GameObject
 function CreateObject(name) end
 
----Adds "Mesh" (a default cube), "Light" or "Rigidbody" (makes an existing Mesh dynamic).
+---Adds "Mesh" (a default cube), "Light", "Rigidbody" (makes an existing Mesh dynamic) or "Rope" (tied to the object,
+---laid out along its down axis, simulated from the next frame).
 ---@param object GameObject
 ---@param name ComponentName
 function AddComponentToGameObject(object, name) end
@@ -1162,6 +1488,14 @@ function Raycast(origin, direction, maxDistance) end
 ---@return RaycastHit
 function RaycastIgnore(origin, direction, maxDistance, object) end
 
+---Ray cast against static geometry only (level meshes, brushes, terrain, painted detail collision): dynamic bodies,
+---vehicles and characters are ignored. Chase cameras use it so loose objects don't pull the camera in.
+---@param origin Vector3
+---@param direction Vector3 normalized
+---@param maxDistance number
+---@return RaycastHit
+function RaycastStatic(origin, direction, maxDistance) end
+
 ---Height of the highest terrain under the point, nil when no terrain is under it.
 ---@param position Vector3
 ---@return number?
@@ -1191,6 +1525,51 @@ function CreateJoint(type, objectA, objectB, anchor, axis) end
 ---@param upperDegrees number
 ---@return boolean
 function CreateHingeJoint(objectA, objectB, anchor, axis, lowerDegrees, upperDegrees) end
+
+---Fells the generated tree (painted on a terrain or on a Mesh component) the ray hits at the hit point, or cuts a fallen
+---piece in two there. False when nothing cuttable is hit or a piece would be shorter than MinPieceLength.
+---@param origin Vector3
+---@param direction Vector3
+---@param maxDistance number? Default 3
+---@param ignore GameObject? Ignored with its hierarchy (the player)
+---@return boolean
+function CutTree(origin, direction, maxDistance, ignore) end
+
+---Whether CutTree would cut something (prompts). The second result says why not when the ray hits a tree that can't
+---be cut there ("A stump can't be cut", "Too short to cut", "Too close to the end to cut", "Too close to the ground to
+---cut", "Too close to the top to cut"), nil when it can or nothing cuttable is aimed at.
+---@param origin Vector3
+---@param direction Vector3
+---@param maxDistance number? Default 3
+---@param ignore GameObject?
+---@return boolean canCut
+---@return string? reason
+function CanCutTree(origin, direction, maxDistance, ignore) end
+
+---Whether the object is a piece of a cut tree (log, branch or stump).
+---@param object GameObject
+---@return boolean
+function IsTreePiece(object) end
+
+---@class TreeCutSettings
+---@field WoodDensity number? kg per cubic meter (700)
+---@field BranchStrength number? A branch joint breaks at this many times the branch's weight (18)
+---@field BranchStiffness number? Hz the branches spring back at (1.4)
+---@field BranchDamping number? Of critical damping (0.25)
+---@field BranchSwing number? Degrees a branch bends before its joint stops it (35)
+---@field MinBranchRadius number? Meters, thinner main branches stay part of the trunk (0.025)
+---@field TopBranchCull number? Felling drops main branches thinner than this share of the thickest one and the trunk above them (0.35, 0 = keep all)
+---@field MinPieceLength number? Meters, shorter pieces aren't cut off (0.3)
+---@field CutGap number? Meters a cut leaves between the two pieces, so cuts show (0.04)
+---@field FellPush number? m/s the top of a felled tree is pushed along the cut direction (0.8)
+---@field MaxAimDistance number? Meters a hit may be off the bark (0.4)
+---@field BranchFadeDelay number? Seconds a cut off branch lies there before it fades (8)
+---@field BranchFadeTime number? Seconds it fades over, then it is removed (2)
+---@field RollingResistance number? Torque against a log rolling, share of its weight at its radius (0.4)
+
+---Changes how trees break and fall for the rest of the session (trees cut afterwards).
+---@param settings TreeCutSettings
+function SetTreeCutSettings(settings) end
 
 -------------------------------------------------------------------------------- Drawing and HUD
 

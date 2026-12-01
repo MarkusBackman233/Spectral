@@ -126,6 +126,7 @@ Json::Object AudioSourceComponent::SaveComponent()
 	object.emplace("MaxDistance", m_settings.MaxDistance);
 	object.emplace("Rolloff", m_settings.Rolloff);
 	object.emplace("Volume", m_settings.Volume);
+	object.emplace("Pitch", m_settings.Pitch);
 	object.emplace("Looping", m_settings.Looping);
 	object.emplace("PlayOnStart", m_settings.PlayOnStart);
 	object.emplace("Mono", m_settings.Mono);
@@ -152,6 +153,10 @@ void AudioSourceComponent::LoadComponent(const rapidjson::Value& object)
 	{
 		m_settings.Mono = object["Mono"].GetBool();
 	}	
+	if (object.HasMember("Pitch") && object["Pitch"].IsNumber())
+	{
+		m_settings.Pitch = std::clamp(object["Pitch"].GetFloat(), 0.05f, 8.0f);
+	}
 	if (object.HasMember("Localize"))
 	{
 		m_settings.Localize = object["Localize"].GetBool();
@@ -199,6 +204,24 @@ void AudioSourceComponent::SetVolume(float volume)
 	m_settings.Volume = std::clamp(volume, 0.0f, 4.0f);
 }
 
+void AudioSourceComponent::SetPitch(float pitch)
+{
+	std::lock_guard lock(m_stateMutex);
+	m_settings.Pitch = std::clamp(pitch, 0.05f, 8.0f);
+}
+
+float AudioSourceComponent::GetPitch()
+{
+	std::lock_guard lock(m_stateMutex);
+	return m_settings.Pitch;
+}
+
+float AudioSourceComponent::GetVolume()
+{
+	std::lock_guard lock(m_stateMutex);
+	return m_settings.Volume;
+}
+
 void AudioSourceComponent::SetLooping(bool looping)
 {
 	std::lock_guard lock(m_stateMutex);
@@ -233,6 +256,8 @@ void AudioSourceComponent::DrawGizmos(bool selected)
 void AudioSourceComponent::ComponentEditor()
 {
 	ImGui::DragFloat("Volume",		&m_settings.Volume,0.01f,0.0f,1.0f);
+	ImGui::DragFloat("Pitch",		&m_settings.Pitch, 0.01f, 0.05f, 8.0f);
+	ImGui::SetItemTooltip("Playback rate: 2 = an octave up and twice as fast. Scripts change it with SetPitch (engine sounds)");
 	ImGui::Checkbox("Mono",			&m_settings.Mono);
 	ImGui::Checkbox("Loop",			&m_settings.Looping);
 	ImGui::Checkbox("Play On Start",&m_settings.PlayOnStart);

@@ -13,6 +13,9 @@
 #include "Editor.h"
 #endif
 #include "iRender.h"
+#include "VehicleComponent.h"
+#include "MeshComponent.h"
+#include "vehicle/PxVehicleAPI.h"
 
 std::unordered_map<PhysXManager::PhysicsShape, std::string> PhysXManager::PhysicsShapeToString = {
 	{PhysicsShape::Box, "Box" },
@@ -39,6 +42,12 @@ PxFilterFlags CustomFilterShader(
 	const bool trigger1 = PxFilterObjectIsTrigger(attributes1);
 	const bool static0 = PxGetFilterObjectType(attributes0) == PxFilterObjectType::eRIGID_STATIC;
 	const bool static1 = PxGetFilterObjectType(attributes1) == PxFilterObjectType::eRIGID_STATIC;
+	// Simulation word0 FilterStaticOnly: only touches static actors (a branch cut off a tree falls to the ground and
+	// fades, nothing moving bumps into it)
+	if (((filterData0.word0 & PhysXManager::FilterStaticOnly) && !static1) || ((filterData1.word0 & PhysXManager::FilterStaticOnly) && !static0))
+	{
+		return PxFilterFlag::eSUPPRESS;
+	}
 	if (trigger0 || trigger1)
 	{
 		// Triggers report dynamic and kinematic bodies (character controllers too), not level geometry or each other
@@ -80,6 +89,8 @@ PhysXManager::PhysXManager()
 	sceneDesc.cpuDispatcher = m_dispatcher;
 	sceneDesc.filterShader = CustomFilterShader;
 	sceneDesc.flags |= PxSceneFlag::eENABLE_CCD;
+	// TGS: converges joint chains, articulations (ropes) and large mass ratios far better than PGS
+	sceneDesc.solverType = PxSolverType::eTGS;
 	// Trigger volumes are kinematic, these pairs have to reach the filter shader to be reported
 	sceneDesc.kineKineFilteringMode = PxPairFilteringMode::eKEEP;
 	sceneDesc.staticKineFilteringMode = PxPairFilteringMode::eKEEP;
@@ -87,13 +98,13 @@ PhysXManager::PhysXManager()
 	//m_scene->setVisualizationParameter(PxVisualizationParameter::eSCALE, 1.0f);
 	//m_scene->setVisualizationParameter(PxVisualizationParameter::eCOLLISION_SHAPES, 1.0f);
 	m_scene->setSimulationEventCallback(this);
-	PxCookingParams cookingParams = PxCookingParams(physx::PxTolerancesScale());
-	cookingParams.meshWeldTolerance = 0.01f;
-	cookingParams.meshPreprocessParams |= PxMeshPreprocessingFlag::eDISABLE_ACTIVE_EDGES_PRECOMPUTE;
-
-	m_cooking = PxCreateCooking(PX_PHYSICS_VERSION, m_physics->getFoundation(), cookingParams);
+	// PhysX 5 cooks through free functions that take the params (the PxCooking object is gone)
+	m_cookingParams = PxCookingParams(m_physics->getTolerancesScale());
+	m_cookingParams.meshWeldTolerance = 0.01f;
+	m_cookingParams.meshPreprocessParams |= PxMeshPreprocessingFlag::eDISABLE_ACTIVE_EDGES_PRECOMPUTE;
 
 	m_controllerManager = PxCreateControllerManager(*m_scene);
+	PxInitVehicleExtension(*m_foundation);
 
 	m_defaultMaterial = m_physics->createMaterial(0.8f, 0.5f, 0.1f);
 #ifdef EDITOR
@@ -120,7 +131,7 @@ PhysXManager::~PhysXManager()
 	if (m_controllerManager) m_controllerManager->release();
 	if (m_scene) m_scene->release();
 	if (m_dispatcher) m_dispatcher->release();
-	if (m_cooking) m_cooking->release();
+	PxCloseVehicleExtension();
 	if (m_physics) m_physics->release();
 	if (m_foundation) m_foundation->release();
 	s_shutDown = true;
@@ -458,6 +469,45 @@ void PhysXManager::ReleaseRuntimeJoints()
 	m_runtimeJoints.clear();
 }
 
+void PhysXManager::RegisterVehicle(VehicleComponent* vehicle)
+{
+	if (std::find(m_vehicles.begin(), m_vehicles.end(), vehicle) == m_vehicles.end())
+	{
+		m_vehicles.push_back(vehicle);
+	}
+}
+
+void PhysXManager::UnregisterVehicle(VehicleComponent* vehicle)
+{
+	m_vehicles.erase(std::remove(m_vehicles.begin(), m_vehicles.end(), vehicle), m_vehicles.end());
+}
+
+void PhysXManager::RegisterInterpolatedBody(MeshComponent* body)
+{
+	if (std::find(m_interpolatedBodies.begin(), m_interpolatedBodies.end(), body) == m_interpolatedBodies.end())
+	{
+		m_interpolatedBodies.push_back(body);
+	}
+}
+
+void PhysXManager::UnregisterInterpolatedBody(MeshComponent* body)
+{
+	m_interpolatedBodies.erase(std::remove(m_interpolatedBodies.begin(), m_interpolatedBodies.end(), body), m_interpolatedBodies.end());
+}
+
+void PhysXManager::RegisterInterpolatedBody(InterpolatedBody* body)
+{
+	if (std::find(m_otherInterpolatedBodies.begin(), m_otherInterpolatedBodies.end(), body) == m_otherInterpolatedBodies.end())
+	{
+		m_otherInterpolatedBodies.push_back(body);
+	}
+}
+
+void PhysXManager::UnregisterInterpolatedBody(InterpolatedBody* body)
+{
+	m_otherInterpolatedBodies.erase(std::remove(m_otherInterpolatedBodies.begin(), m_otherInterpolatedBodies.end(), body), m_otherInterpolatedBodies.end());
+}
+
 void PhysXManager::TickSimulation(float deltaTime)
 {
 	const float fixedTimeStep = 1.0f / 120.0f;
@@ -468,10 +518,37 @@ void PhysXManager::TickSimulation(float deltaTime)
 	while (m_fixedTimeAccumulator >= fixedTimeStep)
 	{
 		CpuScope("    Physics steps (each)");
+		for (MeshComponent* body : m_interpolatedBodies)
+		{
+			body->CapturePreviousPose();
+		}
+		for (InterpolatedBody* body : m_otherInterpolatedBodies)
+		{
+			body->CapturePreviousPose();
+			body->BeforeStep(fixedTimeStep);
+		}
+		for (VehicleComponent* vehicle : m_vehicles)
+		{
+			vehicle->StepVehicle(fixedTimeStep);
+		}
 		m_scene->simulate(fixedTimeStep);
 		m_scene->fetchResults(true);
 		m_fixedTimeAccumulator -= fixedTimeStep;
 		m_lastSimulationTick = m_accumulatedTime;
+	}
+	// Vehicles are drawn between their last two steps by the time left over, the frame rate doesn't match 120 Hz
+	const float alpha = std::clamp(m_fixedTimeAccumulator / fixedTimeStep, 0.0f, 1.0f);
+	for (VehicleComponent* vehicle : m_vehicles)
+	{
+		vehicle->WriteInterpolatedTransforms(alpha);
+	}
+	for (MeshComponent* body : m_interpolatedBodies)
+	{
+		body->WriteInterpolatedPose(alpha);
+	}
+	for (InterpolatedBody* body : m_otherInterpolatedBodies)
+	{
+		body->WriteInterpolatedPose(alpha);
 	}
 	CpuScope("    Physics contacts + triggers");
 	DispatchContacts();
@@ -661,7 +738,7 @@ PxTriangleMesh* PhysXManager::CreatePhysxTriangleMesh(Mesh* mesh) const
 	meshDesc.triangles.count = (PxU32)mesh->indices32.size() / 3;
 	meshDesc.triangles.data = flippedIndices.data();
 	meshDesc.triangles.stride = 3 * sizeof(uint32_t);
-	PxCookingParams params = m_cooking->getParams();
+	PxCookingParams params = m_cookingParams;
 
 	// Create BVH34 midphase
 	params.midphaseDesc = PxMeshMidPhase::eBVH34;
@@ -689,14 +766,13 @@ PxTriangleMesh* PhysXManager::CreatePhysxTriangleMesh(Mesh* mesh) const
 	// Cooking mesh with less triangles per leaf produces larger meshes with better runtime performance
 	// and worse cooking performance. Cooking time is better when more triangles per leaf are used.
 	params.midphaseDesc.mBVH34Desc.numPrimsPerLeaf = numTrisPerLeaf;
-	m_cooking->setParams(params);
 
 #if defined(PX_CHECKED) || defined(PX_DEBUG)
 	// If DISABLE_CLEAN_MESH is set, the mesh is not cleaned during the cooking. 
 	// We should check the validity of provided triangles in debug/checked builds though.
 	if (skipMeshCleanup)
 	{
-		PX_ASSERT(gCooking->validateTriangleMesh(meshDesc));
+		PX_ASSERT(PxValidateTriangleMesh(params, meshDesc));
 	}
 #endif // DEBUG
 
@@ -705,12 +781,12 @@ PxTriangleMesh* PhysXManager::CreatePhysxTriangleMesh(Mesh* mesh) const
 
 	if (inserted)
 	{
-		triangleMesh = m_cooking->createTriangleMesh(meshDesc, m_physics->getPhysicsInsertionCallback());
+		triangleMesh = PxCreateTriangleMesh(params, meshDesc, m_physics->getPhysicsInsertionCallback());
 	}
 	else
 	{
 		PxDefaultMemoryOutputStream outBuffer;
-		m_cooking->cookTriangleMesh(meshDesc, outBuffer);
+		PxCookTriangleMesh(params, meshDesc, outBuffer);
 
 		PxDefaultMemoryInputData stream(outBuffer.getData(), outBuffer.getSize());
 		triangleMesh = m_physics->createTriangleMesh(stream);
@@ -723,19 +799,22 @@ PxTriangleMesh* PhysXManager::CreatePhysxTriangleMesh(Mesh* mesh) const
 
 }
 
-void PhysXManager::GatherVerticesFromModel(std::vector<PxVec3>& vertices, SubMesh& subMesh)
+void PhysXManager::GatherVerticesFromModel(std::vector<PxVec3>& vertices, SubMesh& subMesh, const Math::Matrix& parent)
 {
+	// The raw vertices made the hull of a model whose parts are placed by their nodes (scaled, turned) wrong
+	const Math::Matrix matrix = subMesh.m_localMatrix * parent;
 	if (subMesh.m_mesh)
 	{
 		for (auto& vertex : subMesh.m_mesh->vertexes)
 		{
-			vertices.emplace_back(PxVec3{ vertex.position.x,vertex.position.y,vertex.position.z});
+			const Math::Vector3 position = vertex.position.Transform(matrix);
+			vertices.emplace_back(PxVec3{ position.x, position.y, position.z });
 		}
 	}
 
 	for (auto& child : subMesh.m_submeshes)
 	{
-		GatherVerticesFromModel(vertices, child);
+		GatherVerticesFromModel(vertices, child, matrix);
 	}
 }
 
@@ -755,7 +834,7 @@ PxConvexMesh* PhysXManager::CreateConvexShape(Model* model)
 
 	PxDefaultMemoryOutputStream cookedMeshOutput;
 	PxConvexMeshCookingResult::Enum cookingResult;
-	if (!PhysXManager::GetInstance()->GetCooking()->cookConvexMesh(convexMeshDesc, cookedMeshOutput, &cookingResult))
+	if (!PxCookConvexMesh(PhysXManager::GetInstance()->GetCookingParams(), convexMeshDesc, cookedMeshOutput, &cookingResult))
 		throw std::runtime_error::runtime_error("Could not cook convex mesh");
 
 	// use output as input to convex mesh

@@ -1252,6 +1252,11 @@ void Editor::Update(float deltaTime)
 
     UpdateTerrainSelfTest();
     UpdateVegetationSelfTest();
+    UpdateVehicleSelfTest(deltaTime);
+    UpdateGrabSelfTest(deltaTime);
+    UpdateRopeSelfTest(deltaTime);
+    UpdateRopeDriveTest(deltaTime);
+    UpdateTreeCutSelfTest(deltaTime);
     UpdateStressTest();
     if (m_terrainEditor)
     {
@@ -1618,7 +1623,7 @@ void Editor::ModelImportWindow()
 static void GetHierarchyIcon(GameObject* gameObject, const Component*& primary, const char*& glyph, ImU32& color)
 {
     static const Component::Type priority[] = {
-        Component::Type::Camera, Component::Type::Light, Component::Type::CharacterController, Component::Type::Terrain,
+        Component::Type::Camera, Component::Type::Light, Component::Type::Vehicle, Component::Type::CharacterController, Component::Type::Terrain,
         Component::Type::Brush, Component::Type::Mesh, Component::Type::Particle, Component::Type::AudioSource,
         Component::Type::Vegetation, Component::Type::NavmeshActor, Component::Type::Animator, Component::Type::Script,
         Component::Type::Rigidbody, Component::Type::PhysicsShape, Component::Type::Joint, Component::Type::ReflectionProbe, Component::Type::GIVolume, Component::Type::NavMeshBounds,
@@ -2360,7 +2365,7 @@ void Editor::GameObjectListItem(GameObject* gameObject, const ImGuiTextFilter& f
 }
 
 
-bool Editor::EditTransform(Math::Matrix& matrix)
+bool Editor::EditTransform(Math::Matrix& matrix, bool translateOnly)
 {
     static float snap[3] = { 1.f, 1.f, 1.f };
 
@@ -2383,7 +2388,7 @@ bool Editor::EditTransform(Math::Matrix& matrix)
     const float* activeSnap = m_useSnap ? &snap[0] : NULL;
     if (m_gizmoGridSnap > 0.0f && !m_editingPrefab)
     {
-        const float value = m_currentGizmoOperation == ImGuizmo::TRANSLATE ? m_gizmoGridSnap : m_currentGizmoOperation == ImGuizmo::SCALE ? 0.25f : 15.0f;
+        const float value = translateOnly || m_currentGizmoOperation == ImGuizmo::TRANSLATE ? m_gizmoGridSnap : m_currentGizmoOperation == ImGuizmo::SCALE ? 0.25f : 15.0f;
         gridSnap[0] = gridSnap[1] = gridSnap[2] = value;
         activeSnap = gridSnap;
     }
@@ -2396,8 +2401,8 @@ bool Editor::EditTransform(Math::Matrix& matrix)
     bool isUsingGuizmo = ImGuizmo::Manipulate(
         Render::GetViewMatrix().Data(),
         Render::GetProjectionMatrix().Data(),
-        m_currentGizmoOperation,
-        m_currentGizmoMode,
+        translateOnly ? ImGuizmo::TRANSLATE : m_currentGizmoOperation,
+        translateOnly ? ImGuizmo::WORLD : m_currentGizmoMode,
         matrix.Data(),
         NULL,
         activeSnap
@@ -3823,6 +3828,10 @@ void Editor::CreateObjectMenuItems(bool allowPrefabs)
     if (ImGui::MenuItem("Sphere", ""))
     {
         CreateMeshObject("Sphere", "Default Sphere");
+    }
+    if (ImGui::MenuItem("Cylinder", ""))
+    {
+        CreateMeshObject("Cylinder", "Default Cylinder");
     }
     if (ImGui::MenuItem("Terrain", ""))
     {

@@ -347,6 +347,21 @@ void ObjectManager::Update(float deltaTime)
     ProcessDestroyQueue();
 }
 
+void ObjectManager::LateUpdate(float deltaTime)
+{
+    const std::vector<GameObject*> objects = GetGameObjectSnapshot();
+    for (auto* object : objects)
+    {
+        if (!IsAlive(object) || !object->IsActive()) continue;
+        const auto components = object->GetComponents();
+        for (const auto& component : components)
+        {
+            component->LateUpdate(deltaTime);
+        }
+    }
+    ProcessDestroyQueue();
+}
+
 void ObjectManager::Render()
 {
     // The physics scene belongs to the scene's objects, other worlds would draw its shapes too
@@ -382,9 +397,13 @@ void ObjectManager::Render()
 GameObject* ObjectManager::GetMainCameraGameObject()
 {
     auto cameras = ObjectManager::GetInstance()->GetComponentsOfType(Component::Type::Camera);
+    // The first camera whose object is enabled (a disabled camera doesn't drive the view)
     for (auto& component : cameras)
     {
-        return component.lock()->GetOwner();
+        if (auto camera = component.lock(); camera && camera->GetOwner()->IsActive())
+        {
+            return camera->GetOwner();
+        }
     }
     return nullptr;
 

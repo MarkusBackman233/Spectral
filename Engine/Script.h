@@ -54,6 +54,8 @@ public:
 	// overrides are the component's saved property values, used by Properties { ... } while the file runs
 	void Start(GameObject* GameObject, const std::vector<ScriptProperty>* overrides = nullptr);
 	void Update(float deltaTime);
+	// After the physics steps of the frame, "LateUpdate(dt)" in the script when it has one
+	void LateUpdate(float deltaTime);
 	bool IsStarted() const { return m_started; }
 	// The .lua file, in the Scripts folder or where the resource was loaded from
 	std::filesystem::path GetScriptFile() const;

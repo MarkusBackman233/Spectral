@@ -13,6 +13,10 @@
 #include "AnimatorComponent.h"
 #include "RagdollComponent.h"
 #include "ArmIKComponent.h"
+#include "VehicleComponent.h"
+#include "CompoundBodyComponent.h"
+#include "GrabbableComponent.h"
+#include "GrabberComponent.h"
 #include "BrushComponent.h"
 
 
@@ -94,6 +98,18 @@ void GameObject::SyncPhysicsActors()
 	if (auto brush = GetComponentOfType<BrushComponent>())
 	{
 		brush->SyncActorToOwner();
+	}
+	if (auto compound = GetComponentOfType<CompoundBodyComponent>())
+	{
+		compound->SyncActorToOwner();
+	}
+	// A script moving a vehicle teleports it (its actor would put the object back next frame)
+	if (auto vehicle = GetComponentOfType<VehicleComponent>())
+	{
+		if (vehicle->GetActor())
+		{
+			vehicle->Teleport(m_worldMatrix);
+		}
 	}
 }
 
@@ -413,6 +429,21 @@ AnimatorComponent* GameObject::GetAnimatorComponent() const
 RagdollComponent* GameObject::GetRagdollComponent() const
 {
 	return GetComponentOfType<RagdollComponent>().get();
+}
+
+VehicleComponent* GameObject::GetVehicleComponent() const
+{
+	return GetComponentOfType<VehicleComponent>().get();
+}
+
+GrabbableComponent* GameObject::GetGrabbableComponent() const
+{
+	return GetComponentOfType<GrabbableComponent>().get();
+}
+
+GrabberComponent* GameObject::GetGrabberComponent() const
+{
+	return GetComponentOfType<GrabberComponent>().get();
 }
 
 ArmIKComponent* GameObject::GetArmIKComponent() const

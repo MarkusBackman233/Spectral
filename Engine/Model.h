@@ -101,7 +101,7 @@ private:
 
 
 
-	void AddSubMeshBound(SubMesh& subMesh);
+	void AddSubMeshBound(SubMesh& subMesh, const Math::Matrix& parent = Math::Matrix());
 
 
 	void LoadSubmesh(ReadObject& readObject,  SubMesh& subMesh);
